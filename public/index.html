@@ -46,6 +46,14 @@ tr.watch td.dn{color:var(--dn)}
 svg{display:block;width:100%}
 svg text{font:12px Inter,system-ui,sans-serif;fill:var(--mute);font-variant-numeric:tabular-nums}
 .tip{position:absolute;top:0;left:0;pointer-events:none;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12.5px;white-space:nowrap}
+.coins{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 14px}
+.coins button{font:inherit;text-align:left;min-height:52px;min-width:0;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.coins button[aria-pressed=true]{border-color:var(--ink);background:var(--card2)}
+.coins b{display:block;font-size:16px;line-height:1.3}
+.coins span{display:block;color:var(--mute);font-size:12.5px;line-height:1.3}
+.coins .up{color:var(--up)}
+.coins button:focus-visible{outline:2px solid var(--up);outline-offset:2px}
+@media (max-width:480px){.coins button{padding:8px}}
 .more{font:600 14px Inter,system-ui,sans-serif;align-self:flex-start;min-height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
 .more:focus-visible,summary:focus-visible{outline:2px solid var(--up);outline-offset:2px}
 details.card{display:block}
@@ -56,15 +64,16 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
 <body>
 <div class="wrap">
 <h1>Dip Buy</h1>
-<p class="lede">BTC daily dips: read the market first, then buy in 3 parts.</p>
+<p class="lede">Daily dips: read the market first, then buy in 3 parts. BTC and SOL have a buy plan. ETH and BNB are watch only.</p>
+<div class="coins" id="coins" role="group" aria-label="Coin"></div>
 <div id="app"><p class="lede">Loading…</p></div>
 </div>
 <script>
 (function () {
   'use strict';
-  var app = document.getElementById('app'), D, all = false;
+  var app = document.getElementById('app'), pick = document.getElementById('coins'), ALL, C = 'BTC', D, all = false;
   var NAME = { bull: 'Bull', mixed: 'Mixed', bear: 'Bear' }, TONE = { bull: 'up', mixed: 'mx', bear: 'dn' }, INK = { bull: 'var(--up)', mixed: 'var(--warn)', bear: 'var(--dn)' };
-  var usd = function (v) { return '$' + Math.round(v).toLocaleString('en-US'); };
+  var usd = function (v) { var dp = v < 1000 ? 2 : 0; return '$' + v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }); };
   var signed = function (v, dp) { var a = Math.abs(v).toFixed(dp); return (+a === 0 ? '' : v > 0 ? '+' : '−') + a + '%'; };
   var ms = function (day) { return Date.parse(day + 'T00:00:00Z'); };
   var fmt = function (t, o) { return new Date(t).toLocaleString('en-AU', Object.assign({ timeZone: 'UTC' }, o)); };
@@ -76,63 +85,70 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
   var tile = function (label, value, under, cls) { return '<div class="tile"><span>' + label + '</span><b class="' + (cls || '') + '">' + value + '</b><span>' + under + '</span></div>'; };
   var key = function (list) { return '<div class="key">' + list.map(function (k) { return '<span><i style="--k:' + k[1] + ';--o:' + (k[2] || 1) + '"></i>' + k[0] + '</span>'; }).join('') + '</div>'; };
 
+  // does this day's sign mean a buy? never for a watch-only coin, or in a bear market
+  function buys(regime) { return !D.watch && regime !== 'bear'; }
   function verdict(n) {
+    if (D.watch) return [n.sign ? C + ' sign today, but not proven: watch only' : 'Watch only: the ' + C + ' rules are not proven', INK.mixed];
     if (n.regime === 'bear') return [n.sign ? 'Buy sign, but bear market: watch only' : 'Bear market: watch only', INK.bear];
     var amount = n.regime === 'bull' ? 'the full amount' : 'half the amount';
     return n.sign ? ['Buy sign: use ' + amount + ', in 3 parts', INK.bull] : [NAME[n.regime] + ' market: no buy sign yet', INK[n.regime]];
   }
   function today(n) {
     var v = verdict(n), closes = ms(n.day) + 2 * 864e5; // the candle after the last closed one ends here
-    return '<section class="card now" id="now" style="--c:' + v[1] + '"><b>' + v[0] + '</b><p>BTC closed at <strong>' + usd(n.close) + '</strong> on ' + date(n.day) + ' (UTC), with ' + n.points + ' of 3 regime points and ' + n.checks_met + ' of 3 sign checks met.</p></section>' +
+    var k = D.market, m = ALL[k].now, R = D.rules, act = buys(n.regime);
+    var extra = { BTC: 'These three matched 27 of the 30 best dips of 2024 to 2026. They also show up on dips that fall further, which is why the buy is split in 3.', SOL: 'These three matched 21 of the 30 best SOL dips of 2024 to 2026. They also show up on dips that fall further, which is why the buy is split in 3.' }[C] || 'These settings fitted ' + C + ' best up to 2023.';
+    return '<section class="card now" id="now" style="--c:' + v[1] + '"><b>' + v[0] + '</b>' + (D.watch ? '<p>' + D.watch + '</p>' : '') + '<p>' + C + ' closed at <strong>' + usd(n.close) + '</strong> on ' + date(n.day) + ' (UTC), with ' + n.points + ' of 3 regime points and ' + n.checks_met + ' of 3 sign checks met.</p></section>' +
       '<section class="tiles">' +
-      tile('Regime', NAME[n.regime], 'since ' + date(n.regime_since), TONE[n.regime]) +
-      tile('Buy sign at the last close', n.sign ? (n.size ? 'Yes' : 'Watch only') : 'No', 'last sign ' + date(n.last_sign), n.sign ? (n.size ? 'up' : 'dn') : '') +
+      tile(k === C ? 'Regime' : 'Regime, from ' + k, NAME[n.regime], 'since ' + date(n.regime_since), TONE[n.regime]) +
+      tile('Sign at the last close', n.sign ? (act ? 'Yes' : 'Watch only') : 'No', 'last sign ' + date(n.last_sign), n.sign ? (act ? 'up' : 'dn') : '') +
       tile('Next sign needs a close at or under', n.next_sign_below == null ? '–' : usd(n.next_sign_below), 'candle closes ' + sydney(closes)) +
-      tile('BTC now', usd(n.price_now), 'at ' + sydney(n.price_t * 1000)) + '</section>' +
-      '<div class="two"><section class="card" id="regime"><h2>Regime: how is the market?</h2><ul class="list">' +
-      item(n.p1, 'Close above the 200-day SMA', usd(n.close) + ' against ' + usd(n.sma200)) +
-      item(n.p2, '200-day SMA higher than 30 days ago', usd(n.sma200) + ' against ' + usd(n.sma200_30d_ago)) +
-      item(n.p3, 'BTC up for the year', signed(n.ytd_pct, 1) + ' since the ' + n.last_year + ' close of ' + usd(n.last_year_close)) +
-      '</ul><p class="note">3 points is bull: buy with the full amount. 2 is mixed: half the amount. 0 or 1 is bear: signs are watch only.</p></section>' +
-      '<section class="card" id="sign"><h2>Buy sign: all three on one daily close</h2><ul class="list">' +
+      tile(C + ' now', usd(n.price_now), 'at ' + sydney(n.price_t * 1000)) + '</section>' +
+      '<div class="two"><section class="card" id="regime"><h2>Regime: how is the ' + (k === C ? '' : k + ' ') + 'market?</h2><ul class="list">' +
+      item(m.p1, k + ' close above its 200-day SMA', usd(m.close) + ' against ' + usd(m.sma200)) +
+      item(m.p2, '200-day SMA higher than 30 days ago', usd(m.sma200) + ' against ' + usd(m.sma200_30d_ago)) +
+      item(m.p3, k + ' up for the year', signed(m.ytd_pct, 1) + ' since the ' + m.last_year + ' close of ' + usd(m.last_year_close)) +
+      '</ul><p class="note">' + (k === C ? '' : k + '\'s regime worked better for ' + C + ' than its own. ') + '3 points is bull' + (D.watch ? ', 2 is mixed, 0 or 1 is bear.' : ': buy with the full amount. 2 is mixed: half the amount. 0 or 1 is bear: signs are watch only.') + '</p></section>' +
+      '<section class="card" id="sign"><h2>' + (D.watch ? 'Sign' : 'Buy sign') + ': all three on one daily close</h2><ul class="list">' +
       item(n.k1, 'Lowest close in 7 days', usd(n.close) + ', lowest of the 6 days before ' + usd(n.low6)) +
-      item(n.k2, 'RSI(7) under 45', 'now ' + n.rsi7.toFixed(1)) +
+      item(n.k2, 'RSI(7) under ' + R.rsi_max, 'now ' + n.rsi7.toFixed(1)) +
       item(n.k3, 'Close under the 20-day SMA', usd(n.close) + ' against ' + usd(n.sma20)) +
-      '</ul><p class="note">These three matched 27 of the 30 best dips of 2024 to 2026. They also show up on dips that fall further, which is why the buy is split in 3.</p></section></div>';
+      '</ul><p class="note">' + extra + '</p></section></div>';
   }
   function levels(n, L) {
+    if (D.watch) return '';
+    var R = D.rules;
     var tag = { bull: 'bull market, full amount', mixed: 'mixed market, half amount', bear: 'bear market, watch only' }[n.dip_regime];
     return '<section class="card" id="levels"><h2>The 3 buy levels</h2><p>Latest dip sign: <strong>' + date(n.dip_day) + '</strong>, <strong class="' + TONE[n.dip_regime] + '">' + tag + '</strong>.</p><div class="scroll"><table><thead><tr><th>Buy</th><th>Latest sign</th><th>Reached</th><th>Next sign, at most</th></tr></thead><tbody>' +
       L.map(function (l) { return '<tr><td>' + l.buy + (l.below_pct ? ', −' + l.below_pct + '%' : ', at the close') + '</td><td>' + usd(l.latest) + '</td><td>' + (l.reached ? short(l.reached) : 'not yet') + '</td><td>' + (l.next == null ? '–' : usd(l.next)) + '</td></tr>'; }).join('') +
-      '</tbody></table></div><p class="note">Three equal parts: at the sign\'s close, then 8% and 16% under it. Sell all of it 10% above your average price, or 90 days after the first buy.</p></section>';
+      '</tbody></table></div><p class="note">Three equal parts: at the sign\'s close, then ' + R.steps_pct[1] + '% and ' + R.steps_pct[2] + '% under it. Sell all of it ' + R.target_pct + '% above your average price, or ' + R.max_days + ' days after the first buy.</p></section>';
   }
   function dipRow(x) {
     var buy = [1, 2, 3].map(function (k) { return '<td>' + (x['filled' + k] ? usd(x['buy' + k]) : '–') + '</td>'; }).join('');
-    var end = x.result === 'open' ? 'open, exit by ' + short(x.exit_by) : (x.result === 'target' ? 'target ' : '90-day exit ') + short(x.end);
-    return '<tr class="' + (x.size ? '' : 'watch') + '"><td>' + date(x.day) + '</td><td class="' + TONE[x.regime] + '">' + NAME[x.regime] + (x.size ? '' : ', watch only') + '</td>' + buy + '<td>' + usd(x.average) + '</td><td>' + usd(x.target) + '</td><td>' + end + '</td><td class="' + (x.size ? (x.ret < 0 ? 'dn' : 'up') : '') + '">' + signed(x.ret, 1) + '</td></tr>';
+    var end = x.result === 'open' ? 'open, exit by ' + short(x.exit_by) : (x.result === 'target' ? 'target ' : D.rules.max_days + '-day exit ') + short(x.end);
+    return '<tr class="' + (x.size ? '' : 'watch') + '"><td>' + date(x.day) + '</td><td class="' + TONE[x.regime] + '">' + NAME[x.regime] + (x.size || D.watch ? '' : ', watch only') + '</td>' + buy + '<td>' + usd(x.average) + '</td><td>' + usd(x.target) + '</td><td>' + end + '</td><td class="' + (x.size ? (x.ret < 0 ? 'dn' : 'up') : '') + '">' + signed(x.ret, 1) + '</td></tr>';
   }
   function dipRows() { return D.dips.slice().reverse().slice(0, all ? undefined : 12).map(dipRow).join(''); }
   function yearRow(y) {
     return '<tr class="' + (y.year === 'Total' ? 'total' : '') + '"><td>' + y.year + '</td><td>' + y.single_buys + '</td><td>' + y.single_hit + '</td><td>' + signed(y.single_sum, 0) + '</td><td>' + y.buys + '</td><td>' + y.every_hit + '</td><td>' + signed(y.every_sum, 0) + '</td></tr>';
   }
   function render() {
-    var total = D.years[D.years.length - 1];
+    var total = D.years[D.years.length - 1], R = D.rules, w = !!D.watch, bears = D.years.filter(function (y) { return y.dips && y.watch > y.buys && y.year !== 'Total'; }).map(function (y) { return y.year; });
     app.innerHTML = today(D.now) + levels(D.now, D.levels) +
-      '<section class="card" id="chart"><h2>Every sign in the last 12 months</h2>' + key([['Bull', 'var(--up)', .35], ['Mixed', 'var(--warn)', .35], ['Bear', 'var(--dn)', .35], ['BTC close', 'var(--acc)'], ['200-day SMA', 'var(--mute)'], ['▲ buy sign', 'var(--up)'], ['▲ watch-only sign', 'var(--dn)']]) + '<div class="chart" id="price"></div></section>' +
-      '<section class="card" id="dips"><h2>Each dip and what happened next</h2><p class="note">Results are in % of your full amount, before fees. Watch-only rows show what buying the full amount would have done. A dash means that level was not reached.</p><div class="scroll"><table><thead><tr><th>Sign</th><th>Regime</th><th>Buy 1</th><th>Buy 2</th><th>Buy 3</th><th>Average</th><th>Target</th><th>Outcome</th><th>Result</th></tr></thead><tbody id="diprows">' + dipRows() + '</tbody></table></div><button type="button" class="more" id="more" aria-expanded="false">Show every dip since 2018</button></section>' +
-      '<section class="card" id="years"><h2>Dips and results by year</h2><p>Outside the bear years 2018, 2022 and 2026 there were about <strong>' + Math.round(D.buy_average) + '</strong> buy dips a year. In those bear years most dips are watch only.</p>' + key([['Buy dips (bull and mixed)', 'var(--up)'], ['Watch-only dips (bear)', 'var(--dn)', .5]]) + '<div class="chart" id="bars"></div>' +
-      '<div class="scroll"><table><thead><tr><th>Year</th><th>One at a time: trades</th><th>Hit +10%</th><th>Sum</th><th>Every dip: trades</th><th>Hit +10%</th><th>Sum</th></tr></thead><tbody>' + D.years.map(yearRow).join('') + '</tbody></table></div>' +
+      '<section class="card" id="chart"><h2>Every sign in the last 12 months</h2>' + key([['Bull', 'var(--up)', .35], ['Mixed', 'var(--warn)', .35], ['Bear', 'var(--dn)', .35], [C + ' close', 'var(--acc)'], [C + ' 200-day SMA', 'var(--mute)']].concat(w ? [] : [['▲ buy sign', 'var(--up)']], [['▲ watch-only sign', 'var(--dn)']])) + '<div class="chart" id="price"></div></section>' +
+      '<section class="card" id="dips"><h2>Each dip and what happened next</h2><p class="note">' + (w ? 'A test record, not a buy plan: 3 equal parts at the sign, ' + R.steps_pct[1] + '% and ' + R.steps_pct[2] + '% under it, sold ' + R.target_pct + '% above the average price or after ' + R.max_days + ' days. Bull signs count the full amount and mixed signs half. ' : '') + 'Results are in % of your full amount, before fees. ' + (w ? 'Grey bear-market rows are left out of the totals and' : 'Watch-only rows') + ' show what buying the full amount would have done. A dash means that level was not reached.</p><div class="scroll"><table><thead><tr><th>Sign</th><th>Regime</th><th>Buy 1</th><th>Buy 2</th><th>Buy 3</th><th>Average</th><th>Target</th><th>Outcome</th><th>Result</th></tr></thead><tbody id="diprows">' + dipRows() + '</tbody></table></div><button type="button" class="more" id="more" aria-expanded="false">Show every dip since ' + R.from + '</button></section>' +
+      '<section class="card" id="years"><h2>Dips and results by year</h2><p>In full years outside the bear years ' + bears.slice(0, -1).join(', ') + (bears.length > 1 ? ' and ' : '') + bears.slice(-1) + ' there were about <strong>' + Math.round(D.buy_average) + '</strong> ' + (w ? 'bull or mixed dips' : 'buy dips') + ' a year.' + (w ? '' : ' In those bear years most dips are watch only.') + '</p>' + key([[(w ? 'Tested dips' : 'Buy dips') + ' (bull and mixed)', 'var(--up)'], [(w ? 'Bear-market dips' : 'Watch-only dips (bear)'), 'var(--dn)', .5]]) + '<div class="chart" id="bars"></div>' +
+      '<div class="scroll"><table><thead><tr><th>Year</th><th>One at a time: trades</th><th>Hit +' + R.target_pct + '%</th><th>Sum</th><th>Every dip: trades</th><th>Hit +' + R.target_pct + '%</th><th>Sum</th></tr></thead><tbody>' + D.years.map(yearRow).join('') + '</tbody></table></div>' +
       '<p class="note">Sums are % of one full amount. One at a time never uses more than ' + total.single_tied + ' full amount. Every dip used as many as ' + total.every_tied + ' at once, so it earns more only if you have that extra money.</p></section>' +
       '<details class="card" id="rules"><summary>Rules and limits</summary><ul>' + [
-        'A new dip counts as separate once a day has closed 8% above the lowest close since the last sign.',
+        'A new dip counts as separate once a day has closed ' + R.rearm_pct + '% above the lowest close since the last sign.',
         'One at a time means no new buy until the last trade has closed. It can start on any sign day, not only the first of a dip.',
         'On a day that fills a buy level, the target counts only if the close reaches it. Trades still open are counted at the last close.',
-        'Regime, sign and results use closed daily candles only (00:00 UTC). "BTC now" is the last closed hour and changes none of them.',
-        'Prices are Binance BTCUSDT, with Coinbase before August 2017.',
-        'This is a record of past prices, before fees. The rules were chosen after looking at much of the same data, so expect worse in future. It is not financial advice.'
+        'Regime, sign and results use closed daily candles only (00:00 UTC). "' + C + ' now" is the last closed hour and changes none of them.',
+        'Prices are Binance ' + C + 'USDT' + (C === 'BTC' ? ', with Coinbase before August 2017.' : '. Signs count from the first day with a full 200-day SMA history: ' + { SOL: '28 March 2021', ETH: '3 April 2018', BNB: '23 June 2018' }[C] + '.'),
+        'This is a record of past prices, before fees. ' + (C === 'BTC' ? 'The rules were chosen after looking at much of the same data' : C === 'SOL' ? 'The sign and levels are BTC\'s, which did better on SOL than its own best settings' : 'The rules were chosen on prices up to 2023') + ', so expect worse in future. It is not financial advice.'
       ].map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul></details>';
     document.getElementById('more').addEventListener('click', function () {
-      all = !all; this.setAttribute('aria-expanded', String(all)); this.textContent = all ? 'Show the last 12' : 'Show every dip since 2018';
+      all = !all; this.setAttribute('aria-expanded', String(all)); this.textContent = all ? 'Show the last 12' : 'Show every dip since ' + D.rules.from;
       document.getElementById('diprows').innerHTML = dipRows();
     });
     draw();
@@ -144,12 +160,12 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
   function start(box, H, label) { var W = box.clientWidth || 600; box.innerHTML = ''; var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, height: H, role: 'img', 'aria-label': label }); box.appendChild(svg); var tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; box.appendChild(tip);
     return { W: W, svg: svg, at: function (e) { var b = svg.getBoundingClientRect(); return (e.clientX - b.left) * W / b.width; }, tip: function (lines, x, y) { tip.hidden = !lines; if (!lines) return; tip.innerHTML = lines.join('<br>'); tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, x + 12)) + 'px'; tip.style.top = Math.max(0, y) + 'px'; } }; }
   function price() {
-    var d = D.chart, L = D.levels, box = document.getElementById('price'), H = box.clientWidth < 560 ? 320 : 400, R = 58, B = 24, T = 12;
-    var c = start(box, H, 'BTC daily close over the last 12 months, coloured by regime, with every sign and the 3 levels of the latest dip sign'), W = c.W, svg = c.svg;
+    var d = D.chart, L = D.watch ? [] : D.levels, box = document.getElementById('price'), H = box.clientWidth < 560 ? 320 : 400, R = 58, B = 24, T = 12;
+    var c = start(box, H, C + ' daily close over the last 12 months, coloured by regime, with every sign' + (D.watch ? '' : ' and the 3 levels of the latest dip sign')), W = c.W, svg = c.svg;
     var vals = d.reduce(function (a, p) { return a.concat(p.close, p.sma200); }, L.map(function (l) { return l.latest; })), lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * .05; lo -= pad; hi += pad;
     var x = function (i) { return 4 + i * (W - R - 4) / (d.length - 1); }, y = function (v) { return H - B - (v - lo) / (hi - lo) * (H - B - T); };
     for (var a = 0, i = 1; i <= d.length; i++) if (i === d.length || d[i].regime !== d[a].regime) { el('rect', { x: x(a), width: x(Math.min(i, d.length - 1)) - x(a), y: T, height: H - B - T, style: 'fill:' + INK[d[a].regime] + ';opacity:.13' }, svg); a = i; }
-    steps(lo, hi, 5).forEach(function (v) { el('line', { x1: 4, x2: W - R, y1: y(v), y2: y(v), style: 'stroke:var(--line)' }, svg); if (L.every(function (l) { return Math.abs(y(l.latest) - y(v)) > 14; })) el('text', { x: W - R + 6, y: y(v) + 4 }, svg, '$' + Math.round(v / 1000) + 'k'); });
+    steps(lo, hi, 5).forEach(function (v) { el('line', { x1: 4, x2: W - R, y1: y(v), y2: y(v), style: 'stroke:var(--line)' }, svg); if (L.every(function (l) { return Math.abs(y(l.latest) - y(v)) > 14; })) el('text', { x: W - R + 6, y: y(v) + 4 }, svg, hi > 10000 ? '$' + Math.round(v / 1000) + 'k' : '$' + v.toLocaleString('en-US')); });
     var every = W < 560 ? 3 : 1;
     d.forEach(function (p, i) { var m = +p.day.slice(5, 7) - 1; if (p.day.slice(8) === '01' && m % every === 0 && x(i) > 14 && x(i) < W - R - 10) el('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' }, svg, m ? fmt(ms(p.day), { month: 'short' }) : p.day.slice(0, 4)); });
     var path = function (k) { return d.map(function (p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(p[k]).toFixed(1); }).join(''); };
@@ -157,28 +173,38 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
     el('path', { d: path('close'), style: 'fill:none;stroke:var(--acc);stroke-width:1.8' }, svg);
     var prev = -99;
     L.forEach(function (l) { var py = y(l.latest), ty = Math.max(py + 4, prev + 14); prev = ty; el('line', { x1: x(d.length - 71), x2: W - R, y1: py, y2: py, style: 'stroke:var(--ink);stroke-dasharray:4 3' }, svg); el('text', { x: W - R + 6, y: ty, style: 'fill:var(--ink);font-weight:600' }, svg, usd(l.latest)); });
-    d.forEach(function (p, i) { if (p.sign) el('path', { d: 'M' + x(i) + ',' + (y(p.close) + 5) + 'l5,9h-10z', style: 'fill:' + (p.regime === 'bear' ? 'var(--dn)' : 'var(--up)') }, svg); });
+    d.forEach(function (p, i) { if (p.sign) el('path', { d: 'M' + x(i) + ',' + (y(p.close) + 5) + 'l5,9h-10z', style: 'fill:' + (buys(p.regime) ? 'var(--up)' : 'var(--dn)') }, svg); });
     var dot = el('circle', { r: 4, style: 'fill:var(--acc);display:none' }, svg);
     svg.onpointermove = function (e) { var i = Math.max(0, Math.min(d.length - 1, Math.round((c.at(e) - 4) / (W - R - 4) * (d.length - 1)))), p = d[i]; dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(p.close)); dot.style.display = '';
-      c.tip([date(p.day), 'Close ' + usd(p.close), '200-day SMA ' + usd(p.sma200), NAME[p.regime] + ' market' + (p.sign ? (p.regime === 'bear' ? ', watch-only sign' : ', buy sign') : '')], x(i), y(p.close) - 95); };
+      c.tip([date(p.day), 'Close ' + usd(p.close), '200-day SMA ' + usd(p.sma200), NAME[p.regime] + ' market' + (p.sign ? (buys(p.regime) ? ', buy sign' : ', watch-only sign') : '')], x(i), y(p.close) - 95); };
     svg.onpointerleave = function () { dot.style.display = 'none'; c.tip(null); };
   }
   function bars() {
     var d = D.years.filter(function (y) { return y.year !== 'Total'; }), H = 220, B = 24, T = 20, top = Math.max.apply(null, d.map(function (y) { return y.dips; }).concat(12));
-    var c = start(document.getElementById('bars'), H, 'Separate dips by year, split into buy dips and watch-only dips, with a line at 10'), W = c.W, svg = c.svg, slot = (W - 24) / d.length, w = slot * .7, y = function (v) { return H - B - v / top * (H - B - T); };
+    var c = start(document.getElementById('bars'), H, 'Separate ' + C + ' dips by year, split by bull or mixed market and bear market, with a line at 10'), W = c.W, svg = c.svg, slot = (W - 24) / d.length, w = slot * .7, y = function (v) { return H - B - v / top * (H - B - T); };
     d.forEach(function (p, i) { var x = 24 + i * slot + (slot - w) / 2, m = x + w / 2;
       el('rect', { x: x, width: w, y: y(p.buys), height: y(0) - y(p.buys), style: 'fill:var(--up)' }, svg); el('rect', { x: x, width: w, y: y(p.dips), height: y(p.buys) - y(p.dips), style: 'fill:var(--dn);opacity:.5' }, svg);
       el('text', { x: m, y: H - 6, 'text-anchor': 'middle' }, svg, W < 480 ? '’' + p.year.slice(2) : p.year); el('text', { x: m, y: y(p.dips) - 5, 'text-anchor': 'middle' }, svg, p.dips); if (p.buys > 1 && p.watch) el('text', { x: m, y: y(p.buys) + 14, 'text-anchor': 'middle', style: 'fill:var(--bg);font-weight:600' }, svg, p.buys); });
     el('line', { x1: 24, x2: W, y1: y(10), y2: y(10), style: 'stroke:var(--ink);stroke-dasharray:4 3' }, svg); el('text', { x: 0, y: y(10) + 4, style: 'fill:var(--ink);font-weight:600' }, svg, '10');
-    svg.onpointermove = function (e) { var i = Math.floor((c.at(e) - 24) / slot), p = d[i]; if (!p) return c.tip(null); c.tip([p.year, p.dips + ' separate dips', p.buys + ' to buy, ' + p.watch + ' watch only'], 24 + (i + .5) * slot, 20); };
+    svg.onpointermove = function (e) { var i = Math.floor((c.at(e) - 24) / slot), p = d[i]; if (!p) return c.tip(null); c.tip([p.year, p.dips + ' separate dips', p.buys + (D.watch ? ' tested, ' : ' to buy, ') + p.watch + (D.watch ? ' in a bear market' : ' watch only')], 24 + (i + .5) * slot, 20); };
     svg.onpointerleave = function () { c.tip(null); };
   }
   function draw() { price(); bars(); }
 
+  // coin buttons: one line each on where the coin stands
+  function choose(coin) {
+    C = ALL[coin] ? coin : 'BTC'; D = ALL[C]; all = false;
+    pick.innerHTML = Object.keys(ALL).map(function (k) { var c = ALL[k], n = c.now, act = !c.watch && n.sign && n.size;
+      return '<button type="button" data-coin="' + k + '" aria-pressed="' + (k === C) + '"><b>' + k + '</b><span class="' + (act ? 'up' : '') + '">' + (act ? 'Buy sign' : c.watch ? (n.sign ? 'Sign, watch only' : 'Watch only') : !n.size ? (n.sign ? 'Bear, watch sign' : 'Bear, wait') : NAME[n.regime] + ', no sign') + '</span></button>'; }).join('');
+    render(); wide = app.clientWidth;
+  }
+  pick.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.coin.toLowerCase()); choose(b.dataset.coin); pick.querySelector('[aria-pressed=true]').focus(); });
+  window.addEventListener('hashchange', function () { var k = location.hash.slice(1).toUpperCase(); if (ALL && ALL[k]) choose(k); });
+
   var wide = 0;
   window.addEventListener('resize', function () { if (D && app.clientWidth !== wide) { wide = app.clientWidth; draw(); } });
   fetch('data.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function (j) { D = j; render(); wide = app.clientWidth; if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView(); } })
+    .then(function (j) { ALL = j.coins; choose(location.hash.slice(1).toUpperCase()); if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView(); } })
     .catch(function (e) { app.textContent = 'The data could not be loaded (' + e.message + '). Reload the page, or press Refresh.'; });
 })();
 </script>

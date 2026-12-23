@@ -1,4 +1,5 @@
-/* BTC dip plan rules, worked out on closed UTC days.
+/* Dip Buy rules, worked out on closed UTC days. The numbers below are BTC's; window.DIP.make(options) gives the same rules
+   with another coin's RSI limit, buy steps, target, time limit and first year, and can read the regime from another coin's candles (market).
    Buy sign: lowest close in 7 days, RSI(7) under 45 (Wilder), close under the 20-day average.
    Regime, one point each: close above the 200-day average; that average higher than 30 days ago; close above last year's last close.
    3 = bull (full amount), 2 = mixed (half amount), 0 or 1 = bear (watch only).
@@ -6,7 +7,8 @@
    after the first buy. On a day that fills a level, the target counts only if the close reaches it. No fees.
    Separate dip: after a sign, a new dip starts only once a day has closed 8% above the lowest close since that sign. */
 window.DIP = (() => {
-  const DAY = 86400, STEPS = [0, 0.08, 0.16], TARGET = 0.10, MAX_DAYS = 90, REARM = 0.08, RSI_MAX = 45, FROM = 2018;
+ const make = ({ STEPS = [0, 0.08, 0.16], TARGET = 0.10, MAX_DAYS = 90, RSI_MAX = 45, FROM = 2018, market: MARKET = null } = {}) => {
+  const DAY = 86400, REARM = STEPS[1]; // a new dip needs a recovery as large as the first step down
   const SIZE = { bull: 1, mixed: 0.5, bear: 0 };
   const day = (t) => new Date(t * 1000).toISOString().slice(0, 10);
   const sma = (xs, n) => { let s = 0; return xs.map((v, i) => { s += v; if (i >= n) s -= xs[i - n]; return i >= n - 1 ? s / n : null; }); };
@@ -43,15 +45,19 @@ window.DIP = (() => {
     const end = Math.min(j, X.length - 1), avg = cost / qty;
     return { i, end, prices, fills, avg, target: avg * (1 + TARGET), result, ret: 100 * (ret == null ? (X[end].c / avg - 1) * cost : ret) };
   }
-  function study(X) {
+  function study(X, isMarket) {
+    const market = isMarket ? null : MARKET;
     const c = X.map((r) => r.c), n = X.length, m20 = sma(c, 20), m200 = sma(c, 200), R = rsi(c, 7), yr = X.map((r) => new Date(r.t * 1000).getUTCFullYear());
     const yearEnd = {}; yr.forEach((y, i) => { yearEnd[y] = c[i]; });
     const low6 = (i) => Math.min(...c.slice(i - 6, i));
     const points = (i) => [c[i] > m200[i], m200[i] > m200[i - 30], c[i] > yearEnd[yr[i] - 1]];
-    const score = (i) => points(i).filter(Boolean).length, regime = (i) => ['bear', 'bear', 'mixed', 'bull'][score(i)];
+    // with a market, its points on the same day count instead of the coin's own
+    const M = market && study(join(market, []).days, true), at = M && new Map(M.X.map((r, k) => [r.t, k]));
+    const score = (i) => { if (!M) return points(i).filter(Boolean).length; const k = at.get(X[i].t); if (k == null) throw new Error('The market has no candle for ' + day(X[i].t)); return M.score(k); }, regime = (i) => ['bear', 'bear', 'mixed', 'bull'][score(i)];
     const checks = (i) => [c[i] <= low6(i), R.v[i] < RSI_MAX, c[i] < m20[i]];
     const signs = [], dips = [], single = []; let armed = true, low = null, busy = -1;
-    for (let i = yr.indexOf(FROM - 1); i < n; i++) {
+    // from the first day with a 200-day average and its value 30 days earlier
+    for (let i = Math.max(yr.indexOf(FROM - 1), 229); i < n; i++) {
       const sign = checks(i).every(Boolean);
       if (!armed) { low = Math.min(low, c[i]); if (c[i] >= low * (1 + REARM)) armed = true; }
       if (armed && sign) { armed = false; low = c[i]; if (yr[i] >= FROM) dips.push(i); }
@@ -82,7 +88,7 @@ window.DIP = (() => {
   });
 
   return {
-    TARGET, MAX_DAYS, REARM, STEPS,
+    TARGET, MAX_DAYS, REARM, STEPS, RSI_MAX, FROM,
     now(history, live) {
       const { days, running } = join(history, live), S = study(days), e = S.n - 1, nx = nextSign(S), D = dipRows(S), d = D[D.length - 1], P = S.points(e), K = S.checks(e);
       let f = e; while (f > 0 && S.regime(f - 1) === S.regime(e)) f--;
@@ -109,4 +115,6 @@ window.DIP = (() => {
       return out;
     }
   };
+ };
+ return { ...make(), make };
 })();
