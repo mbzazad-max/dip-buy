@@ -1,45 +1,45 @@
 {
- "generated": "2026-12-23 06:00 UTC",
- "checked_at": 1798005620,
+ "generated": "2026-12-23 06:06 UTC",
+ "checked_at": 1798006011,
  "checks": [
   {
    "name": "BTC daily candle",
-   "age_h": 6.01,
+   "age_h": 6.11,
    "limit_h": 27
   },
   {
    "name": "BTC hourly price",
-   "age_h": 1.01,
+   "age_h": 1.11,
    "limit_h": 3
   },
   {
    "name": "SOL daily candle",
-   "age_h": 6.01,
+   "age_h": 6.11,
    "limit_h": 27
   },
   {
    "name": "SOL hourly price",
-   "age_h": 1.01,
+   "age_h": 1.11,
    "limit_h": 3
   },
   {
    "name": "ETH daily candle",
-   "age_h": 6.01,
+   "age_h": 6.11,
    "limit_h": 27
   },
   {
    "name": "ETH hourly price",
-   "age_h": 1.01,
+   "age_h": 1.11,
    "limit_h": 3
   },
   {
    "name": "BNB daily candle",
-   "age_h": 6.01,
+   "age_h": 6.11,
    "limit_h": 27
   },
   {
    "name": "BNB hourly price",
-   "age_h": 1.01,
+   "age_h": 1.11,
    "limit_h": 3
   }
  ],
