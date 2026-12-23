@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+/* Alert emails (owner, 23 Dec 2026): one email when a closed day starts a new dip on any coin, all coins together.
+   Usage: node build/alerts.js <out.json> [--test]   Reads public/data.json, so an email always matches the page.
+   - BTC or SOL outside a bear market: a buy sign, with the three buy prices. Everything else is marked watch only, not a buy.
+   - Later signs in the same dip send nothing, except the first that counts as a buy after the market leaves bear.
+   - State (history/alerts.json): the last day checked. Every day after it is checked, so a late build still reports its signs.
+   The workflow opens a GitHub issue per email (build/send_alerts.sh) and GitHub emails it to the owner.
+   --test: the newest day with a real buy sign, marked as a test. Reads and writes no state. */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const SITE = 'https://dashboards.mbzazad.workers.dev/dip-buy/';
+const DAY = 864e5;
+const ms = (day) => Date.parse(day + 'T00:00:00Z');
+const date = (t) => new Date(t).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+const sydney = (t) => new Date(t).toLocaleString('en-AU', { timeZone: 'Australia/Sydney', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const usd = (v) => { const d = v < 1000 ? 2 : 0; return '$' + v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); };
+const pc = (v) => String(+v.toFixed(1)) + '%';
+
+/* New signs after `since` (a day), oldest first: [{ coin, day, close, regime, buy, again }] */
+function find(coins, since) {
+  const out = [];
+  for (const [coin, D] of Object.entries(coins)) {
+    const starts = new Set(D.dips.map((x) => x.day));
+    let bought = false; // has this dip already had a sign that counts as a buy?
+    for (const p of D.chart) {
+      if (!p.sign) continue;
+      const fresh = starts.has(p.day), buy = !D.watch && p.regime !== 'bear';
+      if (fresh) bought = false;
+      if (p.day > since && (fresh || (buy && !bought))) out.push({ coin, day: p.day, close: p.close, regime: p.regime, buy, again: !fresh });
+      if (buy) bought = true;
+    }
+  }
+  return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
+function buySection(s, R) {
+  const size = s.regime === 'bull' ? 100 : 50, n = R.steps_pct.length, prices = R.steps_pct.map((x) => s.close * (1 - x / 100));
+  const target = (k) => (k + 1) / prices.slice(0, k + 1).reduce((a, p) => a + 1 / p, 0) * (1 + R.target_pct / 100); // from the average price paid
+  const rows = prices.map((p, k) => `| ${k + 1}${k ? `, ${R.steps_pct[k]}% lower` : ', at the close'} | ${usd(p)} | ${pc(size / n)} | ${usd(target(k))} |`);
+  return `### ${s.coin}: buy sign, use ${size === 100 ? 'the full amount' : 'half the amount'} in ${n} parts\n\n` +
+    `${s.coin} closed at **${usd(s.close)}** on ${date(ms(s.day))} (${sydney(ms(s.day) + DAY)} Sydney). The market regime is ${s.regime}.` +
+    (s.again ? ' This dip began as watch only in a bear market. The market has improved, so it now counts as a buy.' : '') +
+    `\n\n| Buy | Price | Part of your full amount | Sell all at, if this is the last buy filled |\n|---|---|---|---|\n${rows.join('\n')}\n\n` +
+    `Sell all ${R.target_pct}% above your average price, or at the close on ${date(ms(s.day) + R.max_days * DAY)}.`;
+}
+function watchSection(s, D) {
+  return `### ${s.coin}: watch only, not a buy\n\n${s.coin} closed at **${usd(s.close)}** on ${date(ms(s.day))} (${sydney(ms(s.day) + DAY)} Sydney)` +
+    `${D.sign_from === s.coin ? '' : `, and ${D.sign_from} gave the dip sign`}. The market regime is ${s.regime}. ` +
+    (D.watch || 'The plan does not buy in a bear market.');
+}
+function email(signs, coins) {
+  const names = (list) => [...new Set(list.map((s) => s.coin))].join(', '), buys = signs.filter((s) => s.buy), watch = signs.filter((s) => !s.buy);
+  const days = [...new Set(signs.map((s) => s.day))], when = days.length > 1 ? `${date(ms(days[0]))} to ${date(ms(days[days.length - 1]))}` : date(ms(days[0]));
+  const title = buys.length ? `BUY SIGN: ${names(buys)}${watch.length ? ` (watch only: ${names(watch)})` : ''}, ${when}` : `Watch only, not a buy: dip sign on ${names(watch)}, ${when}`;
+  const body = buys.concat(watch).map((s) => (s.buy ? buySection(s, coins[s.coin].rules) : watchSection(s, coins[s.coin]))).join('\n\n');
+  return { title, body: `${body}\n\nThese are rules tested on past prices, not advice. Prices may have moved since the close.\n${SITE}#${signs.find((s) => s.buy === !!buys.length).coin.toLowerCase()}` };
+}
+
+/* st: { day } or null on the first run, which only records the day */
+function alerts(coins, st) {
+  const last = coins.BTC.now.day, signs = st ? find(coins, st.day) : [];
+  return { list: signs.length ? [email(signs, coins)] : [], state: { day: st && st.day > last ? st.day : last } };
+}
+function sample(coins) {
+  const all = find(coins, ''), pick = all.filter((s) => s.buy).pop() || all[all.length - 1], e = email(all.filter((s) => s.day === pick.day), coins);
+  return { title: 'TEST: ' + e.title, body: `**This is a test of the Dip Buy alert.** It repeats the signs of ${date(ms(pick.day))}, so nothing new has happened.\n\n${e.body}` };
+}
+
+module.exports = { alerts, find, email, sample };
+
+if (require.main === module) {
+  const root = path.resolve(__dirname, '..'), file = path.join(root, 'history/alerts.json');
+  const { coins } = JSON.parse(fs.readFileSync(path.join(root, 'public/data.json'), 'utf8'));
+  if (process.argv.includes('--test')) { fs.writeFileSync(process.argv[2], JSON.stringify([sample(coins)])); return; }
+  // a file that does not parse stops here rather than losing the state
+  const { list, state } = alerts(coins, fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(state) + '\n');
+  fs.writeFileSync(process.argv[2], JSON.stringify(list));
+  console.log(`Alerts: ${list.length ? list[0].title : 'none'}. Checked to ${state.day}.`);
+}
