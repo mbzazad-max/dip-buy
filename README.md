@@ -28,6 +28,13 @@ Market-Data `binance/BTCUSDT/1D`, with `tv/COINBASE_BTCUSD/1D` before 17 Aug 201
 - `node tests/parity.js <candles.csv> <data.json>` compares BTC in a build with the rules run on another copy of the candles.
 - `node tests/study.js <market-data dir>` checks every coin's totals to 22 Dec 2026 against the study that picked the rules.
 
+## Alert emails (`build/alerts.js`)
+- One email per new dip sign on a closed day, all coins together. The workflow opens a GitHub issue that mentions the owner, and GitHub emails it.
+- BTC and SOL in a bull or mixed market: "BUY SIGN" with the three buy prices. ETH, BNB and any coin in a bear market: "Watch only, not a buy".
+- Later signs in the same dip send nothing, except the first one that counts as a buy after the market leaves bear.
+- `history/alerts.json` holds the last day checked. Every day after it is checked, so a late build still reports its signs. No file: the next build only records the day.
+- `node tests/alerts.js` checks the rules. Run the workflow with `test_email` for a test email.
+
 ## Builds
 Market-Data import (its `dashboards.json`), the Refresh button (`/api/dip-buy/refresh`), a push to main, and 01:35 UTC daily.
 Secrets: `MARKET_DATA_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
