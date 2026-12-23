@@ -1,45 +1,45 @@
 {
- "generated": "2026-12-23 06:08 UTC",
- "checked_at": 1798006139,
+ "generated": "2026-12-23 07:09 UTC",
+ "checked_at": 1798009770,
  "checks": [
   {
    "name": "BTC daily candle",
-   "age_h": 6.15,
+   "age_h": 7.16,
    "limit_h": 27
   },
   {
    "name": "BTC hourly price",
-   "age_h": 0.15,
+   "age_h": 0.16,
    "limit_h": 3
   },
   {
    "name": "SOL daily candle",
-   "age_h": 6.15,
+   "age_h": 7.16,
    "limit_h": 27
   },
   {
    "name": "SOL hourly price",
-   "age_h": 0.15,
+   "age_h": 0.16,
    "limit_h": 3
   },
   {
    "name": "ETH daily candle",
-   "age_h": 6.15,
+   "age_h": 7.16,
    "limit_h": 27
   },
   {
    "name": "ETH hourly price",
-   "age_h": 0.15,
+   "age_h": 0.16,
    "limit_h": 3
   },
   {
    "name": "BNB daily candle",
-   "age_h": 6.15,
+   "age_h": 7.16,
    "limit_h": 27
   },
   {
    "name": "BNB hourly price",
-   "age_h": 0.15,
+   "age_h": 0.16,
    "limit_h": 3
   }
  ],
@@ -64,9 +64,9 @@
    "series": "binance/BTCUSDT/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798002000,
-   "last_close": 1798005600,
-   "rows": 2315
+   "built_from": 1798005600,
+   "last_close": 1798009200,
+   "rows": 2316
   },
   {
    "series": "binance/SOLUSDT/1D",
@@ -80,9 +80,9 @@
    "series": "binance/SOLUSDT/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798002000,
-   "last_close": 1798005600,
-   "rows": 2315
+   "built_from": 1798005600,
+   "last_close": 1798009200,
+   "rows": 2316
   },
   {
    "series": "binance/ETHUSDT/1D",
@@ -96,9 +96,9 @@
    "series": "binance/ETHUSDT/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798002000,
-   "last_close": 1798005600,
-   "rows": 2315
+   "built_from": 1798005600,
+   "last_close": 1798009200,
+   "rows": 2316
   },
   {
    "series": "binance/BNBUSDT/1D",
@@ -112,9 +112,9 @@
    "series": "binance/BNBUSDT/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798002000,
-   "last_close": 1798005600,
-   "rows": 2315
+   "built_from": 1798005600,
+   "last_close": 1798009200,
+   "rows": 2316
   }
  ]
 }
