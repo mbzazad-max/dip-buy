@@ -1,15 +1,45 @@
 {
- "generated": "2026-12-23 05:17 UTC",
- "checked_at": 1798003066,
+ "generated": "2026-12-23 05:34 UTC",
+ "checked_at": 1798004059,
  "checks": [
   {
    "name": "BTC daily candle",
-   "age_h": 5.3,
+   "age_h": 5.57,
    "limit_h": 27
   },
   {
    "name": "BTC hourly price",
-   "age_h": 0.3,
+   "age_h": 0.57,
+   "limit_h": 3
+  },
+  {
+   "name": "SOL daily candle",
+   "age_h": 5.57,
+   "limit_h": 27
+  },
+  {
+   "name": "SOL hourly price",
+   "age_h": 0.57,
+   "limit_h": 3
+  },
+  {
+   "name": "ETH daily candle",
+   "age_h": 5.57,
+   "limit_h": 27
+  },
+  {
+   "name": "ETH hourly price",
+   "age_h": 0.57,
+   "limit_h": 3
+  },
+  {
+   "name": "BNB daily candle",
+   "age_h": 5.57,
+   "limit_h": 27
+  },
+  {
+   "name": "BNB hourly price",
+   "age_h": 0.57,
    "limit_h": 3
   }
  ],
@@ -32,6 +62,54 @@
   },
   {
    "series": "binance/BTCUSDT/1H",
+   "tf": "1H",
+   "period_s": 3600,
+   "built_from": 1797998400,
+   "last_close": 1798002000,
+   "rows": 2314
+  },
+  {
+   "series": "binance/SOLUSDT/1D",
+   "tf": "1D",
+   "period_s": 86400,
+   "built_from": 1797897600,
+   "last_close": 1797984000,
+   "rows": 2325
+  },
+  {
+   "series": "binance/SOLUSDT/1H",
+   "tf": "1H",
+   "period_s": 3600,
+   "built_from": 1797998400,
+   "last_close": 1798002000,
+   "rows": 2314
+  },
+  {
+   "series": "binance/ETHUSDT/1D",
+   "tf": "1D",
+   "period_s": 86400,
+   "built_from": 1797897600,
+   "last_close": 1797984000,
+   "rows": 3415
+  },
+  {
+   "series": "binance/ETHUSDT/1H",
+   "tf": "1H",
+   "period_s": 3600,
+   "built_from": 1797998400,
+   "last_close": 1798002000,
+   "rows": 2314
+  },
+  {
+   "series": "binance/BNBUSDT/1D",
+   "tf": "1D",
+   "period_s": 86400,
+   "built_from": 1797897600,
+   "last_close": 1797984000,
+   "rows": 3334
+  },
+  {
+   "series": "binance/BNBUSDT/1H",
    "tf": "1H",
    "period_s": 3600,
    "built_from": 1797998400,
