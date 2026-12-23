@@ -95,23 +95,23 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
   }
   function today(n) {
     var v = verdict(n), closes = ms(n.day) + 2 * 864e5; // the candle after the last closed one ends here
-    var k = D.market, m = ALL[k].now, R = D.rules, act = buys(n.regime);
-    var extra = { BTC: 'These three matched 27 of the 30 best dips of 2024 to 2026. They also show up on dips that fall further, which is why the buy is split in 3.', SOL: 'These three matched 21 of the 30 best SOL dips of 2024 to 2026. They also show up on dips that fall further, which is why the buy is split in 3.' }[C] || 'These settings fitted ' + C + ' best up to 2023.';
-    return '<section class="card now" id="now" style="--c:' + v[1] + '"><b>' + v[0] + '</b>' + (D.watch ? '<p>' + D.watch + '</p>' : '') + '<p>' + C + ' closed at <strong>' + usd(n.close) + '</strong> on ' + date(n.day) + ' (UTC), with ' + n.points + ' of 3 regime points and ' + n.checks_met + ' of 3 sign checks met.</p></section>' +
+    var k = D.market, m = ALL[k].now, q = D.sign_from, g = ALL[q].now, R = D.rules, act = buys(n.regime);
+    var extra = { BTC: 'These three matched 27 of the 30 best dips of 2024 to 2026. They also show up on dips that fall further, which is why the buy is split in 3.', SOL: 'These three matched 21 of the 30 best SOL dips of 2024 to 2026. They also show up on dips that fall further, which is why the buy is split in 3.' }[C] || q + '\'s sign did better for ' + C + ' than ' + C + '\'s own, both up to 2023 and in 2024 to 2026.';
+    return '<section class="card now" id="now" style="--c:' + v[1] + '"><b>' + v[0] + '</b>' + (D.watch ? '<p>' + D.watch + '</p>' : '') + '<p>' + C + ' closed at <strong>' + usd(n.close) + '</strong> on ' + date(n.day) + ' (UTC), with ' + n.points + ' of 3 regime points and ' + n.checks_met + ' of 3 ' + (q === C ? '' : q + ' ') + 'sign checks met.</p></section>' +
       '<section class="tiles">' +
       tile(k === C ? 'Regime' : 'Regime, from ' + k, NAME[n.regime], 'since ' + date(n.regime_since), TONE[n.regime]) +
       tile('Sign at the last close', n.sign ? (act ? 'Yes' : 'Watch only') : 'No', 'last sign ' + date(n.last_sign), n.sign ? (act ? 'up' : 'dn') : '') +
-      tile('Next sign needs a close at or under', n.next_sign_below == null ? '–' : usd(n.next_sign_below), 'candle closes ' + sydney(closes)) +
+      tile('Next sign needs a ' + (q === C ? '' : q + ' ') + 'close at or under', n.next_sign_below == null ? '–' : usd(n.next_sign_below), 'candle closes ' + sydney(closes)) +
       tile(C + ' now', usd(n.price_now), 'at ' + sydney(n.price_t * 1000)) + '</section>' +
       '<div class="two"><section class="card" id="regime"><h2>Regime: how is the ' + (k === C ? '' : k + ' ') + 'market?</h2><ul class="list">' +
       item(m.p1, k + ' close above its 200-day SMA', usd(m.close) + ' against ' + usd(m.sma200)) +
       item(m.p2, '200-day SMA higher than 30 days ago', usd(m.sma200) + ' against ' + usd(m.sma200_30d_ago)) +
       item(m.p3, k + ' up for the year', signed(m.ytd_pct, 1) + ' since the ' + m.last_year + ' close of ' + usd(m.last_year_close)) +
       '</ul><p class="note">' + (k === C ? '' : k + '\'s regime worked better for ' + C + ' than its own. ') + '3 points is bull' + (D.watch ? ', 2 is mixed, 0 or 1 is bear.' : ': buy with the full amount. 2 is mixed: half the amount. 0 or 1 is bear: signs are watch only.') + '</p></section>' +
-      '<section class="card" id="sign"><h2>' + (D.watch ? 'Sign' : 'Buy sign') + ': all three on one daily close</h2><ul class="list">' +
-      item(n.k1, 'Lowest close in 7 days', usd(n.close) + ', lowest of the 6 days before ' + usd(n.low6)) +
-      item(n.k2, 'RSI(7) under ' + R.rsi_max, 'now ' + n.rsi7.toFixed(1)) +
-      item(n.k3, 'Close under the 20-day SMA', usd(n.close) + ' against ' + usd(n.sma20)) +
+      '<section class="card" id="sign"><h2>' + (D.watch ? 'Sign' : 'Buy sign') + ': all three on one ' + (q === C ? '' : q + ' ') + 'daily close</h2><ul class="list">' +
+      item(n.k1, 'Lowest close in 7 days', usd(g.close) + ', lowest of the 6 days before ' + usd(g.low6)) +
+      item(n.k2, 'RSI(7) under ' + R.rsi_max, 'now ' + g.rsi7.toFixed(1)) +
+      item(n.k3, 'Close under the 20-day SMA', usd(g.close) + ' against ' + usd(g.sma20)) +
       '</ul><p class="note">' + extra + '</p></section></div>';
   }
   function levels(n, L) {
@@ -135,17 +135,17 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
     var total = D.years[D.years.length - 1], R = D.rules, w = !!D.watch, bears = D.years.filter(function (y) { return y.dips && y.watch > y.buys && y.year !== 'Total'; }).map(function (y) { return y.year; });
     app.innerHTML = today(D.now) + levels(D.now, D.levels) +
       '<section class="card" id="chart"><h2>Every sign in the last 12 months</h2>' + key([['Bull', 'var(--up)', .35], ['Mixed', 'var(--warn)', .35], ['Bear', 'var(--dn)', .35], [C + ' close', 'var(--acc)'], [C + ' 200-day SMA', 'var(--mute)']].concat(w ? [] : [['▲ buy sign', 'var(--up)']], [['▲ watch-only sign', 'var(--dn)']])) + '<div class="chart" id="price"></div></section>' +
-      '<section class="card" id="dips"><h2>Each dip and what happened next</h2><p class="note">' + (w ? 'A test record, not a buy plan: 3 equal parts at the sign, ' + R.steps_pct[1] + '% and ' + R.steps_pct[2] + '% under it, sold ' + R.target_pct + '% above the average price or after ' + R.max_days + ' days. Bull signs count the full amount and mixed signs half. ' : '') + 'Results are in % of your full amount, before fees. ' + (w ? 'Grey bear-market rows are left out of the totals and' : 'Watch-only rows') + ' show what buying the full amount would have done. A dash means that level was not reached.</p><div class="scroll"><table><thead><tr><th>Sign</th><th>Regime</th><th>Buy 1</th><th>Buy 2</th><th>Buy 3</th><th>Average</th><th>Target</th><th>Outcome</th><th>Result</th></tr></thead><tbody id="diprows">' + dipRows() + '</tbody></table></div><button type="button" class="more" id="more" aria-expanded="false">Show every dip since ' + R.from + '</button></section>' +
+      '<section class="card" id="dips"><h2>Each dip and what happened next</h2><p class="note">' + (w ? 'A test record, not a buy plan: 3 equal parts at the sign, ' + R.steps_pct[1] + '% and ' + R.steps_pct[2] + '% under it, sold ' + R.target_pct + '% above the average price or after ' + R.max_days + ' days. Bull signs count the full amount and mixed signs half. The real test is signs from ' + date(D.since) + ' on: ' + D.dips.filter(function (x) { return x.day >= D.since; }).length + ' so far. ' : '') + 'Results are in % of your full amount, before fees. ' + (w ? 'Grey bear-market rows are left out of the totals and' : 'Watch-only rows') + ' show what buying the full amount would have done. A dash means that level was not reached.</p><div class="scroll"><table><thead><tr><th>Sign</th><th>Regime</th><th>Buy 1</th><th>Buy 2</th><th>Buy 3</th><th>Average</th><th>Target</th><th>Outcome</th><th>Result</th></tr></thead><tbody id="diprows">' + dipRows() + '</tbody></table></div><button type="button" class="more" id="more" aria-expanded="false">Show every dip since ' + R.from + '</button></section>' +
       '<section class="card" id="years"><h2>Dips and results by year</h2><p>In full years outside the bear years ' + bears.slice(0, -1).join(', ') + (bears.length > 1 ? ' and ' : '') + bears.slice(-1) + ' there were about <strong>' + Math.round(D.buy_average) + '</strong> ' + (w ? 'bull or mixed dips' : 'buy dips') + ' a year.' + (w ? '' : ' In those bear years most dips are watch only.') + '</p>' + key([[(w ? 'Tested dips' : 'Buy dips') + ' (bull and mixed)', 'var(--up)'], [(w ? 'Bear-market dips' : 'Watch-only dips (bear)'), 'var(--dn)', .5]]) + '<div class="chart" id="bars"></div>' +
       '<div class="scroll"><table><thead><tr><th>Year</th><th>One at a time: trades</th><th>Hit +' + R.target_pct + '%</th><th>Sum</th><th>Every dip: trades</th><th>Hit +' + R.target_pct + '%</th><th>Sum</th></tr></thead><tbody>' + D.years.map(yearRow).join('') + '</tbody></table></div>' +
       '<p class="note">Sums are % of one full amount. One at a time never uses more than ' + total.single_tied + ' full amount. Every dip used as many as ' + total.every_tied + ' at once, so it earns more only if you have that extra money.</p></section>' +
       '<details class="card" id="rules"><summary>Rules and limits</summary><ul>' + [
-        'A new dip counts as separate once a day has closed ' + R.rearm_pct + '% above the lowest close since the last sign.',
+        'A new dip counts as separate once ' + (D.sign_from === C ? 'a day' : D.sign_from) + ' has closed ' + R.rearm_pct + '% above the lowest close since the last sign.',
         'One at a time means no new buy until the last trade has closed. It can start on any sign day, not only the first of a dip.',
         'On a day that fills a buy level, the target counts only if the close reaches it. Trades still open are counted at the last close.',
         'Regime, sign and results use closed daily candles only (00:00 UTC). "' + C + ' now" is the last closed hour and changes none of them.',
         'Prices are Binance ' + C + 'USDT' + (C === 'BTC' ? ', with Coinbase before August 2017.' : '. Signs count from the first day with a full 200-day SMA history: ' + { SOL: '28 March 2021', ETH: '3 April 2018', BNB: '23 June 2018' }[C] + '.'),
-        'This is a record of past prices, before fees. ' + (C === 'BTC' ? 'The rules were chosen after looking at much of the same data' : C === 'SOL' ? 'The sign and levels are BTC\'s, which did better on SOL than its own best settings' : 'The rules were chosen on prices up to 2023') + ', so expect worse in future. It is not financial advice.'
+        'This is a record of past prices, before fees. ' + (C === 'BTC' ? 'The rules were chosen after looking at much of the same data' : C === 'SOL' ? 'The sign and levels are BTC\'s, which did better on SOL than its own best settings' : 'The buy levels and target were chosen on prices up to 2023, but the switch to BTC\'s sign was made after seeing 2024 to 2026') + ', so expect worse in future. It is not financial advice.'
       ].map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul></details>';
     document.getElementById('more').addEventListener('click', function () {
       all = !all; this.setAttribute('aria-expanded', String(all)); this.textContent = all ? 'Show the last 12' : 'Show every dip since ' + D.rules.from;
