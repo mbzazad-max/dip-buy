@@ -6,7 +6,7 @@ const assert = require('assert');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const PUB = path.join(__dirname, '../public');
 const file = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
-const D = JSON.parse(file('data.json'));
+const { coins } = JSON.parse(file('data.json'));
 
 (async () => {
   const errors = [], vc = new VirtualConsole();
@@ -16,18 +16,26 @@ const D = JSON.parse(file('data.json'));
     w.fetch = async (u) => (/^(data|freshness)\.json$/.test(u) ? { ok: true, status: 200, json: async () => JSON.parse(file(u)) } : { ok: false, status: 503, json: async () => ({}) });
   } });
   await new Promise((r) => setTimeout(r, 300));
-  const doc = dom.window.document, $ = (q) => doc.querySelector(q), text = doc.querySelector('.wrap').textContent;
+  const doc = dom.window.document, $ = (q) => doc.querySelector(q);
   assert.deepStrictEqual(errors, []);
-  for (const id of ['now', 'regime', 'sign', 'levels', 'chart', 'dips', 'years', 'rules']) assert($('#' + id), 'missing section ' + id);
-  assert(!/NaN|undefined|null|Infinity|Invalid Date/.test(text), 'a value did not work out');
-  assert($('#now').textContent.includes('$' + Math.round(D.now.close).toLocaleString('en-US')), 'last close');
-  if (D.now.regime === 'bear') assert(/watch only/.test($('#now').textContent), 'a bear market must say watch only');
-  assert.strictEqual(doc.querySelectorAll('#levels tbody tr').length, 3);
-  assert.strictEqual(doc.querySelectorAll('#price svg path').length, 2 + D.chart.filter((p) => p.sign).length, 'one mark per sign');
-  assert.strictEqual(doc.querySelectorAll('#years tbody tr').length, D.years.length);
-  $('#more').click();
-  assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, 'every dip');
+  assert.deepStrictEqual([...doc.querySelectorAll('#coins button')].map((b) => b.dataset.coin), ['BTC', 'SOL', 'ETH', 'BNB']);
   assert(!$('#cfresh').hidden, 'freshness strip');
-  console.log('Page renders: ' + D.dips.length + ' dips, ' + D.years.length + ' yearly lines.');
+  for (const [coin, D] of Object.entries(coins)) {
+    $(`#coins [data-coin=${coin}]`).click();
+    const text = doc.querySelector('.wrap').textContent;
+    for (const id of ['now', 'regime', 'sign', 'chart', 'dips', 'years', 'rules']) assert($('#' + id), coin + ': missing section ' + id);
+    assert(!/NaN|undefined|null|Infinity|Invalid Date/.test(text), coin + ': a value did not work out');
+    const dp = D.now.close < 1000 ? 2 : 0;
+    assert($('#now').textContent.includes(coin + ' closed at $' + D.now.close.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })), coin + ': last close');
+    if (D.watch || D.now.regime === 'bear') assert(/watch only/i.test($('#now').textContent), coin + ': must say watch only');
+    assert.strictEqual(doc.querySelectorAll('#levels tbody tr').length, D.watch ? 0 : 3, coin + ': buy levels only with a buy plan');
+    if (D.watch) assert(!/buy sign/i.test($('#app').textContent), coin + ': a watch-only coin must not show a buy sign');
+    assert.strictEqual(doc.querySelectorAll('#price svg path').length, 2 + D.chart.filter((p) => p.sign).length, coin + ': one mark per sign');
+    assert.strictEqual(doc.querySelectorAll('#years tbody tr').length, D.years.length);
+    $('#more').click();
+    assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, coin + ': every dip');
+    assert.deepStrictEqual(errors, []);
+    console.log(coin + ' renders: ' + D.dips.length + ' dips, ' + D.years.length + ' yearly lines.');
+  }
   dom.window.close();
 })().catch((e) => { console.log('::error::' + e.message); process.exit(1); });
