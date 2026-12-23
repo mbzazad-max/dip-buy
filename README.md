@@ -11,14 +11,14 @@ Daily dip plan for BTC and SOL, with ETH and BNB as watch only, at https://dashb
 Results are past prices before fees, with rules chosen on much of the same data. Not financial advice.
 
 ### Per coin (`COINS` in `build/build.js`)
-| Coin | Regime from | RSI(7) under | Buys | Target | Time limit | On the page |
-|---|---|---|---|---|---|---|
-| BTC | BTC | 45 | 0, -8%, -16% | +10% | 90 days | Buy plan |
-| SOL | BTC | 45 | 0, -8%, -16% | +10% | 90 days | Buy plan, from March 2021 |
-| ETH | ETH | 30 | 0, -6%, -12% | +12% | 90 days | Watch only |
-| BNB | BTC | 30 | 0, -8%, -16% | +15% | 180 days | Watch only |
+| Coin | Regime and sign from | Buys | Target | Time limit | On the page |
+|---|---|---|---|---|---|
+| BTC | BTC | 0, -8%, -16% | +10% | 90 days | Buy plan |
+| SOL | BTC's regime, SOL's own sign | 0, -8%, -16% | +10% | 90 days | Buy plan, from March 2021 |
+| ETH | BTC | 0, -6%, -12% | +12% | 90 days | Watch only |
+| BNB | BTC | 0, -8%, -16% | +15% | 180 days | Watch only |
 
-A separate dip needs a recovery as large as the first step down. Watch-only coins show signs and a test record, never a buy sign or buy levels.
+A separate dip needs an 8% recovery, on BTC's closes where the sign is BTC's. Watch-only coins show signs and a test record, never a buy sign or buy levels.
 
 ## Data
 Market-Data `binance/BTCUSDT/1D`, with `tv/COINBASE_BTCUSD/1D` before 17 Aug 2017, and `binance/BTCUSDT/1H` for "BTC now" only. SOL, ETH and BNB use their own `binance/<coin>USDT` 1D and 1H.

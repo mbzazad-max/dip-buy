@@ -28,6 +28,7 @@ const { coins } = JSON.parse(file('data.json'));
     const dp = D.now.close < 1000 ? 2 : 0;
     assert($('#now').textContent.includes(coin + ' closed at $' + D.now.close.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })), coin + ': last close');
     if (D.watch || D.now.regime === 'bear') assert(/watch only/i.test($('#now').textContent), coin + ': must say watch only');
+    assert($('#sign h2').textContent.includes(D.sign_from === coin ? 'one daily close' : 'one ' + D.sign_from + ' daily close'), coin + ': whose sign it is');
     assert.strictEqual(doc.querySelectorAll('#levels tbody tr').length, D.watch ? 0 : 3, coin + ': buy levels only with a buy plan');
     if (D.watch) assert(!/buy sign/i.test($('#app').textContent), coin + ': a watch-only coin must not show a buy sign');
     assert.strictEqual(doc.querySelectorAll('#price svg path').length, 2 + D.chart.filter((p) => p.sign).length, coin + ': one mark per sign');

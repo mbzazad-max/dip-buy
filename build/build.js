@@ -3,7 +3,7 @@
    and writes public/data.json + public/freshness.json.
    Usage: node build/build.js <market-data dir> [--force] [--now=<unix s>] [--out=<dir>]
    - Days: Binance BTCUSDT 1D, with Coinbase BTCUSD 1D before Binance starts (17 Aug 2017). Closed days only.
-   - The other coins start at their first Binance day. SOL and BNB read the regime from BTC, ETH from its own prices.
+   - The other coins start at their first Binance day. All read the regime from BTC. ETH and BNB also use BTC's buy sign.
    - "Price now" is the close of the newest closed 1H candle. It never changes the regime, the sign or the results.
    - If anything fails the build stops before writing, so the last good data stays. */
 'use strict';
@@ -21,14 +21,14 @@ const H = 3600, DAY = 24 * H;
 const START = Date.UTC(2016, 0, 1) / 1000; // the plan starts in 2018; two earlier years fill the 200-day average (older Coinbase days have gaps)
 
 // rules: what differs from BTC's (study: claude/Dip Buy ETH SOL BNB Study.md). typical: full years that were not bear years.
-// market: the coin whose regime counts. watch: why the page shows and scores the signs but gives no buy plan.
+// market: the coin whose regime counts. watch: why the page shows and scores the signs but gives no buy plan. since: the day a watch-only coin's rules were set; signs from then on are the real test.
 const COINS = [
   { coin: 'BTC', market: 'BTC', rules: {}, typical: [2019, 2020, 2021, 2023, 2024, 2025] },
   { coin: 'SOL', market: 'BTC', rules: { FROM: 2021 }, typical: [2023, 2024, 2025] },
-  { coin: 'ETH', market: 'ETH', rules: { RSI_MAX: 30, STEPS: [0, 0.06, 0.12], TARGET: 0.12 }, typical: [2019, 2020, 2021, 2023, 2024],
-    watch: 'The best ETH rules up to 2023 lost money in the 2024 to 2026 test: 12 trades, 42% of one full amount lost in total.' },
-  { coin: 'BNB', market: 'BTC', rules: { RSI_MAX: 30, TARGET: 0.15, MAX_DAYS: 180 }, typical: [2019, 2020, 2021, 2023, 2024, 2025],
-    watch: 'The 2024 to 2026 test had only 11 trades: 38% of one full amount gained in total, against 17% for buying on random days. That is too few to trust.' }
+  { coin: 'ETH', market: 'BTC', rules: { marketSign: true, STEPS: [0, 0.06, 0.12], REARM: 0.08, TARGET: 0.12 }, typical: [2019, 2020, 2021, 2023, 2024, 2025], since: '2026-12-23',
+    watch: "Buying ETH on BTC's sign gained 36% of one full amount in the 2024 to 2026 test (22 trades), but lost 17% when bought one day later. That is too fragile to trust." },
+  { coin: 'BNB', market: 'BTC', rules: { marketSign: true, TARGET: 0.15, MAX_DAYS: 180 }, typical: [2019, 2020, 2021, 2023, 2024, 2025], since: '2026-12-23',
+    watch: "Buying BNB on BTC's sign gained 124% of one full amount in the 2024 to 2026 test (22 trades), but random days gained 83%. Much of it was BNB rising anyway." }
 ];
 const INPUTS = [{ id: 'tv/COINBASE_BTCUSD/1D', tf: '1D', period_s: DAY, frozen: true }].concat(...COINS.map(({ coin }) => [
   { id: `binance/${coin}USDT/1D`, tf: '1D', period_s: DAY, name: coin + ' daily candle', limit_h: 27 },
@@ -65,11 +65,11 @@ function main() {
     return coin === 'BTC' ? rowsOf('tv/COINBASE_BTCUSD/1D').filter((r) => r.t >= START && r.t < daily[0].t).concat(daily) : daily;
   };
   const btc = history('BTC');
-  for (const { coin, market, rules, typical, watch } of COINS) {
+  for (const { coin, market, rules, typical, watch, since } of COINS) {
     const h = history(coin), E = DIP.make({ ...rules, market: market === coin ? null : btc });
     const hourly = rowsOf(`binance/${coin}USDT/1H`), last = hourly[hourly.length - 1], years = E.years(h, []);
     const quiet = years.filter((y) => typical.includes(+y.year));
-    coins[coin] = { market, watch: watch || null, rules: { rsi_max: E.RSI_MAX, target_pct: Math.round(E.TARGET * 100), max_days: E.MAX_DAYS, rearm_pct: Math.round(E.REARM * 100), steps_pct: E.STEPS.map((x) => Math.round(x * 100)), from: E.FROM },
+    coins[coin] = { market, watch: watch || null, sign_from: rules.marketSign ? market : coin, since: since || null, rules: { rsi_max: E.RSI_MAX, target_pct: Math.round(E.TARGET * 100), max_days: E.MAX_DAYS, rearm_pct: Math.round(E.REARM * 100), steps_pct: E.STEPS.map((x) => Math.round(x * 100)), from: E.FROM },
       now: { ...E.now(h, [])[0], price_now: last.close, price_t: last.t + H }, levels: E.levels(h, []), dips: E.dips(h, []), years, chart: E.chart(h, []),
       buy_average: quiet.reduce((a, y) => a + y.buys, 0) / quiet.length };
   }
