@@ -22,6 +22,7 @@ A separate dip needs an 8% recovery, on BTC's closes where the sign is BTC's. Wa
 
 ### Market gauges (`reference/gauges.js`, `GAUGES` in `build/build.js`)
 TOTAL, TOTAL2ES, USDT.D and USDT.D + USDC.D (`#total`, `#total2es`, `#usdtd`, `#usdtusdc`). They say "crypto is in a dip" and are never a buy sign: no buy levels.
+- **Levels:** 3 dip levels, as far apart as BTC's: the sign's close, then 8% and 16% deeper (over it for the two that rise). Reached on a daily close, before a 10% bounce and within 90 days.
 - **Sign:** BTC's three checks on the gauge's own closes. USDT.D and USDT.D + USDC.D rise when crypto falls, so theirs are turned upside down: highest close in 7 days, RSI(7) over 55, close over the 20-day SMA.
 - A new dip counts as separate once a day has closed 8% back from the furthest close since the last sign. The regime shown is BTC's.
 - The record shows a 10% bounce within 90 days, the furthest close before it, and BTC 30 days later, next to the same numbers from any day. The bounce rates are about equal, so a sign marks a dip and does not predict its end.
@@ -33,7 +34,7 @@ Gauges: `tv/CRYPTOCAP_<gauge>/1D` (history), later days from closed 4H candles (
 
 - `node build/build.js <market-data dir> [--force]` writes `public/data.json` and `public/freshness.json`. It skips when no input changed, and a failure keeps the last good data.
 - `node tests/render.js` (needs jsdom) must pass before a deploy.
-- `node tests/gauges.js` checks the gauge rules in both directions.
+- `node tests/gauges.js [market-data dir]` checks the gauge rules in both directions, and that BTC's own closes give exactly the BTC page's dips, checks, next sign and levels.
 - `node tests/parity.js <candles.csv> <data.json>` compares BTC in a build with the rules run on another copy of the candles.
 - `node tests/study.js <market-data dir>` checks every coin's totals to 22 Dec 2026 against the study that picked the rules.
 

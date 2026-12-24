@@ -71,7 +71,7 @@ jobs:
           npm install --silent --no-save jsdom@25.0.1 >/dev/null 2>&1
           node tests/render.js
       - name: The gauge dip signs must follow their rules
-        run: node tests/gauges.js
+        run: node tests/gauges.js md
       - name: The alerts must follow their rules
         run: node tests/alerts.js
       - name: Write the alerts for new signs
