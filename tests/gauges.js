@@ -45,6 +45,12 @@ for (const g of Object.values(gauges)) g.chart.forEach((p, i, a) => {
   const s = g.up ? -1 : 1, c = a.slice(0, i + 1).map((x) => s * x.close);
   assert(c[i] <= Math.min(...c.slice(-7)) && c[i] < c.slice(-20).reduce((x, y) => x + y, 0) / 20, `${g.name} ${p.day}: a sign must be the 7-day extreme beyond the 20-day average`);
 });
+// a stablecoin gauge's own dip: the same check the normal way up, and never on a spike sign day
+for (const g of Object.values(gauges)) if (g.dip) g.chart.forEach((p, i, a) => {
+  if (i < 19 || !g.dip.signs.includes(p.day)) return;
+  const c = a.slice(0, i + 1).map((x) => x.close);
+  assert(!p.sign && c[i] <= Math.min(...c.slice(-7)) && c[i] < c.slice(-20).reduce((x, y) => x + y, 0) / 20, `${g.name} ${p.day}: its own dip sign must be the 7-day low under the 20-day average`);
+});
 console.log('Gauge dip rules hold in both directions.');
 
 /* Same logic as BTC (owner, 24 Dec 2026): with Market-Data given, BTC's own closes go through the gauge rules and must give

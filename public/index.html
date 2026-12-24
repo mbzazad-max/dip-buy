@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dip Buy</title>
 <style>
-:root{--bg:#0b0d10;--card:#14171c;--card2:#1b1f26;--line:#262b33;--ink:#e8eaed;--mute:#8b929c;--up:#22c55e;--dn:#f04452;--warn:#f5a524;--acc:#e9c46a}
-@media (prefers-color-scheme: light){:root{--bg:#f6f7f9;--card:#fff;--card2:#f1f3f6;--line:#e2e5ea;--ink:#14171c;--mute:#606874;--up:#15803d;--dn:#d1243a;--warn:#b45309;--acc:#9a6b00}}
+:root{--bg:#0b0d10;--card:#14171c;--card2:#1b1f26;--line:#262b33;--ink:#e8eaed;--mute:#8b929c;--up:#22c55e;--dn:#f04452;--warn:#f5a524;--acc:#e9c46a;--dip:#5aa9f0}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7f9;--card:#fff;--card2:#f1f3f6;--line:#e2e5ea;--ink:#14171c;--mute:#606874;--up:#15803d;--dn:#d1243a;--warn:#b45309;--acc:#9a6b00;--dip:#1d6fb8}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-text-size-adjust:100%}
 .wrap{max-width:1100px;margin:0 auto;padding:16px 14px 60px}
@@ -69,7 +69,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
 <body>
 <div class="wrap">
 <h1>Dip Buy</h1>
-<p class="lede">Daily dips: read the market first, then buy in 3 parts. BTC and SOL have a buy plan. ETH and BNB are watch only. The market gauges only say whether crypto is in a dip.</p>
+<p class="lede">Daily dips: read the market first, then buy in 3 parts. BTC and SOL have a buy plan. ETH and BNB are watch only. The market gauges show dips and spikes, never a buy sign.</p>
 <p class="pick">Coins</p>
 <div class="coins" id="coins" role="group" aria-label="Coin"></div>
 <p class="pick">Market gauges</p>
@@ -163,17 +163,20 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
   }
 
   // market gauges: is crypto in a dip? never a buy sign
-  var val = function (g, v) { return g.up ? v.toFixed(2) + '%' : v >= 1e12 ? '$' + (v / 1e12).toFixed(2) + 'T' : '$' + (v / 1e9).toFixed(1) + 'B'; };
-  // a stablecoin gauge is at a high while crypto is in a dip, so its own word is spike
+  var val = function (g, v) { return g.up || g.pct ? v.toFixed(2) + '%' : v >= 1e12 ? '$' + (v / 1e12).toFixed(2) + 'T' : '$' + (v / 1e9).toFixed(1) + 'B'; };
+  // a stablecoin gauge has two readings: a spike (crypto is in a dip) and a dip of its own
+  var own = function (g) { return g.dip ? Object.assign({ name: g.name, pct: true }, g.dip) : null; };
   var word = function (g) { return g.up ? 'spike' : 'dip'; }, cap = function (s) { return s[0].toUpperCase() + s.slice(1); };
   var stand = function (g) { var n = g.now, w = word(g); return n.sign ? cap(w) + ' sign' : n.in_dip ? 'In a ' + w : 'No ' + w + ' sign'; };
+  var line = function (g) { var n = g.now, o = g.dip && g.dip.now, s = n.sign || n.in_dip; return !o || !o.in_dip ? stand(g) : (s ? 'Spike ' + short(n.dip_day) + ', dip ' : 'Dip of ') + short(o.dip_day); };
   var share = function (y) { return y.counted ? Math.round(100 * y.bounced / y.counted) + '%' : '–'; };
+  var met = function (k) { return k ? 'yes' : 'no'; };
   var move = function (v, dp) { return v == null ? '–' : signed(v, dp); };
   function gaugeToday(n) {
     var v = function (x) { return val(D, x); }, R = D.rules, up = D.up, w = word(D), closes = ms(n.day) + 2 * 864e5, over = up ? 'over' : 'under';
     var head = n.sign ? cap(w) + ' sign: crypto is in a dip' : n.in_dip ? 'Still in the ' + w + ' of ' + short(n.dip_day) + ', no new sign' : 'No ' + w + ' sign now';
     return '<section class="card now" id="now" style="--c:' + (n.sign || n.in_dip ? 'var(--warn)' : 'var(--ink)') + '"><b>' + head + '</b><p>' + D.name + ' is ' + D.what + '. ' + (up ? 'It moves the opposite way to BTC: when crypto dips, it <strong>spikes up</strong>. So a spike here means a dip in crypto, and a fall here means crypto is recovering.' : 'It <strong>falls</strong> when crypto dips, so a dip sign here is a low.') + '</p>' +
-      '<p>It closed at <strong>' + v(n.value) + '</strong> on ' + date(n.day) + ' (UTC), with ' + n.checks_met + ' of 3 sign checks met.' + (n.in_dip ? ' The ' + w + ' counts as over after a daily close at or ' + (up ? 'under ' : 'above ') + v(n.over_at) + ', ' + Math.abs((n.over_at / n.value - 1) * 100).toFixed(1) + '% away.' : '') + '</p></section>' +
+      '<p>It closed at <strong>' + v(n.value) + '</strong> on ' + date(n.day) + ' (UTC), with ' + n.checks_met + ' of 3 sign checks met.' + (n.in_dip ? ' The ' + w + ' counts as over after a daily close at or ' + (up ? 'under ' : 'above ') + v(n.over_at) + ', ' + Math.abs((n.over_at / n.value - 1) * 100).toFixed(1) + '% away.' : '') + '</p>' + (D.dip ? '<p>' + D.name + '\'s own dip: <strong>' + (D.dip.now.sign ? 'new sign on ' + short(D.dip.now.day) : D.dip.now.in_dip ? 'still in the dip of ' + short(D.dip.now.dip_day) : 'no dip now') + '</strong>. Its 3 dip levels are below the spike levels.</p>' : '') + '</section>' +
       '<section class="tiles">' +
       tile('Regime, from BTC', NAME[n.regime], 'the market around the dip', TONE[n.regime]) +
       tile(cap(w) + ' sign at the last close', n.sign ? 'Yes' : 'No', 'last sign ' + date(n.last_sign), n.sign ? 'mx' : '') +
@@ -185,44 +188,56 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
       item(n.k3, 'Close ' + over + ' the 20-day SMA', v(n.value) + ' against ' + v(n.sma20)) +
       '</ul><p class="note">' + (up ? 'BTC\'s three checks turned upside down, because this gauge rises when crypto falls.' : 'The same three checks as BTC\'s sign.') + '</p></section>' +
       '<section class="card" id="four"><h2>All four gauges</h2><div class="scroll"><table><thead><tr><th>Gauge</th><th>Now</th><th>Checks</th><th>Last close</th></tr></thead><tbody>' +
-      Object.keys(GAUGES).map(function (k) { var g = GAUGES[k], m = g.now; return '<tr class="' + (k === G ? 'here' : '') + '"><td>' + g.name + '<small>' + (g.up ? 'opposite to BTC' : 'moves with BTC') + '</small></td><td class="' + (m.sign || m.in_dip ? 'mx' : '') + '">' + stand(g) + '</td><td>' + m.checks_met + ' of 3</td><td>' + val(g, m.value) + '</td></tr>'; }).join('') +
+      Object.keys(GAUGES).map(function (k) { var g = GAUGES[k], m = g.now; return '<tr class="' + (k === G ? 'here' : '') + '"><td>' + g.name + '<small>' + (g.up ? 'opposite to BTC' : 'moves with BTC') + '</small></td><td class="' + (m.sign || m.in_dip ? 'mx' : '') + '">' + stand(g) + (g.dip && g.dip.now.in_dip ? '<small>dip ' + short(g.dip.now.dip_day) + '</small>' : '') + '</td><td>' + m.checks_met + ' of 3</td><td>' + val(g, m.value) + '</td></tr>'; }).join('') +
       '</tbody></table></div><p class="note">A spike in USDT.D or USDT.D + USDC.D and a dip in TOTAL or TOTAL2ES say the same thing: crypto is in a dip. They measure one market, so they usually sign within days of each other. Four signs are not four separate proofs.</p></section></div>';
   }
-  function gaugeLevels(n, L) {
-    var up = D.up, w = word(D), sign = up ? '+' : '−', t = D.years[D.years.length - 1], pct = function (k) { return Math.round(100 * t.reached[k] / t.counted) + '%'; };
-    return '<section class="card" id="levels"><h2>The 3 ' + w + ' levels</h2><p>Latest ' + w + ' sign: <strong>' + date(n.dip_day) + '</strong>, <strong class="' + TONE[n.dip_regime] + '">' + NAME[n.dip_regime].toLowerCase() + ' market</strong>' + (n.in_dip ? '.' : '. That ' + w + ' is over.') + '</p><div class="scroll"><table><thead><tr><th>Level</th><th>Latest sign</th><th>Reached</th><th>Next sign, at ' + (up ? 'least' : 'most') + '</th></tr></thead><tbody>' +
-      L.map(function (l) { return '<tr><td>' + l.level + (l.step_pct ? ', ' + sign + l.step_pct + '%' : ', at the close') + '</td><td>' + val(D, l.latest) + '</td><td>' + (l.reached ? short(l.reached) : 'not yet') + '</td><td>' + (l.next == null ? '–' : val(D, l.next)) + '</td></tr>'; }).join('') +
-      '</tbody></table></div><p class="note">The same steps as BTC\'s levels: the sign\'s close, then ' + L[1].step_pct + '% and ' + L[2].step_pct + '% ' + (up ? 'above it, because this gauge rises when crypto falls' : 'under it') + '. They show how ' + (up ? 'high the spike' : 'deep the dip') + ' is, not where to buy. Of past ' + w + 's, ' + pct(0) + ' reached level 2 and ' + pct(1) + ' reached level 3.</p></section>';
+  function gaugeLevels(g, id) {
+    var n = g.now, L = g.levels, up = g.up, w = word(g), sign = up ? '+' : '−', t = g.years[g.years.length - 1], pct = function (k) { return Math.round(100 * t.reached[k] / t.counted) + '%'; };
+    return '<section class="card" id="' + id + '"><h2>The 3 ' + w + ' levels' + (g.pct ? ' of ' + g.name + ' itself' : '') + '</h2><p>Latest ' + w + ' sign: <strong>' + date(n.dip_day) + '</strong>, <strong class="' + TONE[n.dip_regime] + '">' + NAME[n.dip_regime].toLowerCase() + ' market</strong>' + (n.in_dip ? '.' : '. That ' + w + ' is over.') + (g.pct ? ' At the last close, ' + n.checks_met + ' of 3 dip checks met: lowest close in 7 days ' + met(n.k1) + ', RSI(7) under ' + g.rules.rsi + ' ' + met(n.k2) + ', close under the 20-day SMA ' + met(n.k3) + '.' + (n.in_dip ? ' The dip counts as over after a daily close at or above ' + val(g, n.over_at) + '.' : '') : '') + '</p><div class="scroll"><table><thead><tr><th>Level</th><th>Latest sign</th><th>Reached</th><th>Next sign, at ' + (up ? 'least' : 'most') + '</th></tr></thead><tbody>' +
+      L.map(function (l) { return '<tr><td>' + l.level + (l.step_pct ? ', ' + sign + l.step_pct + '%' : ', at the close') + '</td><td>' + val(g, l.latest) + '</td><td>' + (l.reached ? short(l.reached) : 'not yet') + '</td><td>' + (l.next == null ? '–' : val(g, l.next)) + '</td></tr>'; }).join('') +
+      '</tbody></table></div><p class="note">The same steps as BTC\'s levels: the sign\'s close, then ' + L[1].step_pct + '% and ' + L[2].step_pct + '% ' + (up ? 'above it, because this gauge rises when crypto falls' : 'under it') + '. ' + (g.pct ? 'The same three checks as BTC\'s sign, the normal way up. This is about ' + g.name + ' falling, not a dip in crypto. It can overlap a spike, because each one lasts until an 8% move back. ' : '') + 'They show how ' + (up ? 'high the spike' : 'deep the dip') + ' is, not where to buy. Of past ' + w + 's, ' + pct(0) + ' reached level 2 and ' + pct(1) + ' reached level 3.</p></section>';
   }
-  function gaugeRow(x) {
+  function gaugeRow(D, x) {
     return '<tr class="' + (x.regime === 'bear' ? 'watch' : '') + '"><td>' + date(x.day) + '</td><td class="' + TONE[x.regime] + '">' + NAME[x.regime] + '</td>' + x.levels.map(function (v, k) { return '<td>' + (x.reached[k] ? val(D, v) : '–') + '</td>'; }).join('') + '<td>' + (x.worst === x.value ? 'none' : val(D, x.worst) + ' (' + signed(x.against, 1) + ')') + '</td><td>' + (x.bounced ? short(x.bounced) + ', ' + x.days + (x.days === 1 ? ' day' : ' days') : x.open ? 'not yet, until ' + short(x.until) : 'no') + '</td><td>' + move(x.btc, 1) + '</td></tr>';
   }
-  function gaugeRows() { return D.dips.slice().reverse().slice(0, all ? undefined : 12).map(gaugeRow).join(''); }
+  function gaugeRows(g, every) { return g.dips.slice().reverse().slice(0, every ? undefined : 12).map(function (x) { return gaugeRow(g, x); }).join(''); }
+  // each past dip (or spike) of one reading, the last 12 until its button is pressed
+  function gaugeDips(g, id, rows, more) {
+    var up = g.up, w = word(g), R = g.rules, t = g.years[g.years.length - 1];
+    return '<section class="card" id="' + id + '"><h2>Each ' + w + (g.pct ? ' of ' + g.name + ' itself' : '') + ' and what happened next</h2>' +
+      (g.pct ? '<p>After its own dip sign, ' + g.name + ' rose ' + R.bounce_pct + '% within ' + R.window + ' days <strong>' + share(t) + '</strong> of the time, against <strong>' + share(g.any) + '</strong> from any day at all. So the sign does not tell you the dip is over.</p>' : '') +
+      '<p class="note">Closes only. Grey rows began in a bear market. A dash means that level was not reached.' + (up || g.pct ? ' Moves are % of the gauge itself: from 10.00% to 9.00% is a 10% fall.' : '') + '</p><div class="scroll"><table><thead><tr><th>First sign</th><th>Regime</th><th>Level 1</th><th>Level 2</th><th>Level 3</th><th>' + (up ? 'Highest' : 'Lowest') + ' after</th><th>' + (up ? 'Fell ' : 'Rose ') + R.bounce_pct + '%</th><th>BTC ' + R.btc_days + ' days later</th></tr></thead><tbody id="' + rows + '">' + gaugeRows(g) + '</tbody></table></div><button type="button" class="more" id="' + more + '" aria-expanded="false">Show every ' + w + ' since ' + R.from + '</button></section>';
+  }
+  function moreButton(g, rows, more) {
+    var every = false;
+    document.getElementById(more).addEventListener('click', function () {
+      every = !every; this.setAttribute('aria-expanded', String(every)); this.textContent = every ? 'Show the last 12' : 'Show every ' + word(g) + ' since ' + g.rules.from;
+      document.getElementById(rows).innerHTML = gaugeRows(g, every);
+    });
+  }
   function gaugeYear(y) { return '<tr class="' + (y.year === 'Total' ? 'total' : '') + '"><td>' + y.year + '</td><td>' + (y.year === 'Any day' ? '–' : y.dips) + '</td><td>' + share(y) + '</td><td>' + move(y.against, 1) + '</td><td>' + move(y.btc, 1) + '</td></tr>'; }
   function renderGauge() {
-    var R = D.rules, total = D.years[D.years.length - 1], up = D.up, w = word(D), bounce = (up ? 'fell ' : 'rose ') + R.bounce_pct + '%';
-    app.innerHTML = gaugeToday(D.now) + gaugeLevels(D.now, D.levels) +
-      '<section class="card" id="chart"><h2>Every ' + w + ' sign in the last 12 months</h2>' + key([['Bull', 'var(--up)', .35], ['Mixed', 'var(--warn)', .35], ['Bear', 'var(--dn)', .35], [D.name, 'var(--acc)'], ['200-day SMA', 'var(--mute)'], [(up ? '▼' : '▲') + ' ' + w + ' sign', 'var(--ink)']]) + '<div class="chart" id="price"></div></section>' +
+    var R = D.rules, O = own(D), total = D.years[D.years.length - 1], up = D.up, w = word(D), bounce = (up ? 'fell ' : 'rose ') + R.bounce_pct + '%';
+    app.innerHTML = gaugeToday(D.now) + gaugeLevels(D, 'levels') + (O ? gaugeLevels(O, 'diplevels') : '') +
+      '<section class="card" id="chart"><h2>Every ' + w + ' sign' + (O ? ' and dip sign' : '') + ' in the last 12 months</h2>' + key([['Bull', 'var(--up)', .35], ['Mixed', 'var(--warn)', .35], ['Bear', 'var(--dn)', .35], [D.name, 'var(--acc)'], ['200-day SMA', 'var(--mute)'], [(up ? '▼' : '▲') + ' ' + w + ' sign', 'var(--ink)']].concat(O ? [['▲ dip sign and levels', 'var(--dip)']] : [])) + '<div class="chart" id="price"></div></section>' +
       '<section class="card" id="years"><h2>What a ' + w + ' sign has meant</h2><p>After a sign, ' + D.name + ' ' + bounce + ' within ' + R.window + ' days <strong>' + share(total) + '</strong> of the time. Starting from any day at all, it did so <strong>' + share(D.any) + '</strong> of the time. So the sign tells you crypto is in a dip. It does not tell you the ' + (up ? 'spike' : 'dip') + ' is over.</p>' +
       key([[cap(w) + 's in a bull or mixed market', 'var(--up)'], [cap(w) + 's in a bear market', 'var(--dn)', .5]]) + '<div class="chart" id="bars"></div>' +
       '<div class="scroll"><table><thead><tr><th>Year</th><th>' + cap(w) + 's</th><th>' + (up ? 'Fell ' : 'Rose ') + R.bounce_pct + '% in ' + R.window + ' days</th><th>Typical further ' + (up ? 'rise' : 'fall') + ' first</th><th>BTC ' + R.btc_days + ' days later</th></tr></thead><tbody>' + D.years.concat(D.any).map(gaugeYear).join('') + '</tbody></table></div>' +
       '<p class="note">Typical means the middle result (median). The ' + R.window + '-day columns count only signs at least ' + R.window + ' days old.</p></section>' +
-      '<section class="card" id="dips"><h2>Each ' + w + ' and what happened next</h2><p class="note">Closes only. Grey rows began in a bear market. A dash means that level was not reached.' + (up ? ' Moves are % of the gauge itself: from 10.00% to 9.00% is a 10% fall.' : '') + '</p><div class="scroll"><table><thead><tr><th>First sign</th><th>Regime</th><th>Level 1</th><th>Level 2</th><th>Level 3</th><th>' + (up ? 'Highest' : 'Lowest') + ' after</th><th>' + (up ? 'Fell ' : 'Rose ') + R.bounce_pct + '%</th><th>BTC ' + R.btc_days + ' days later</th></tr></thead><tbody id="diprows">' + gaugeRows() + '</tbody></table></div><button type="button" class="more" id="more" aria-expanded="false">Show every ' + w + ' since ' + R.from + '</button></section>' +
+      gaugeDips(D, 'dips', 'diprows', 'more') + (O ? gaugeDips(O, 'owndips', 'ownrows', 'ownmore') : '') +
       '<details class="card" id="rules"><summary>Rules and limits</summary><ul>' + [
         'A ' + w + ' sign is not a buy sign. Buy levels are only on the BTC and SOL pages.',
         'A ' + w + ' level counts as reached on a daily close, before the gauge has ' + (up ? 'fallen' : 'risen') + ' 10% from the sign and within ' + R.window + ' days of it.',
         'You get an email at the first sign of each new ' + w + ', not for later signs in the same ' + w + '.',
+        O ? 'Dips of ' + D.name + ' itself use the same rules the normal way up: levels go down, a new dip needs a close 8% above the lowest close, and they do not send an email.' : '',
         'A new ' + w + ' counts as separate once a day has closed ' + R.rearm_pct + '% ' + (up ? 'below the highest' : 'above the lowest') + ' close since the last sign.',
         '"' + (up ? 'Highest' : 'Lowest') + ' after" is the furthest close before the 10% ' + (up ? 'fall' : 'rise') + ', or within ' + R.window + ' days if there was none.',
         'The regime is BTC\'s, the same as on the coin pages. It does not change the sign.',
         'The checks were taken from BTC\'s sign and not tuned to this gauge.',
         'Values are TradingView\'s ' + (G === 'USDTUSDC' ? 'CRYPTOCAP:USDT.D plus CRYPTOCAP:USDC.D' : 'CRYPTOCAP:' + D.name) + ', closed daily candles (00:00 UTC). They are uploaded from your PC, so they can run behind the coins.' + (G === 'TOTAL2ES' ? ' TradingView has no value for 18 days in 2020 and 2022. Those days repeat the close before them and never give a sign.' : ''),
         'This is a record of the past, not financial advice.'
-      ].map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul></details>';
-    document.getElementById('more').addEventListener('click', function () {
-      all = !all; this.setAttribute('aria-expanded', String(all)); this.textContent = all ? 'Show the last 12' : 'Show every ' + w + ' since ' + R.from;
-      document.getElementById('diprows').innerHTML = gaugeRows();
-    });
+      ].filter(Boolean).map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul></details>';
+    moreButton(D, 'diprows', 'more'); if (O) moreButton(O, 'ownrows', 'ownmore');
     draw();
   }
 
@@ -233,22 +248,24 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
     return { W: W, svg: svg, at: function (e) { var b = svg.getBoundingClientRect(); return (e.clientX - b.left) * W / b.width; }, tip: function (lines, x, y) { tip.hidden = !lines; if (!lines) return; tip.innerHTML = lines.join('<br>'); tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, x + 12)) + 'px'; tip.style.top = Math.max(0, y) + 'px'; } }; }
   function price() {
     var d = D.chart, L = !G && D.watch ? [] : D.levels, show = G ? function (v) { return val(D, v); } : usd, tick = function (v) { return !G ? (hi > 10000 ? '$' + Math.round(v / 1000) + 'k' : '$' + v.toLocaleString('en-US')) : D.up ? +v.toFixed(1) + '%' : hi > 2e12 ? '$' + +(v / 1e12).toFixed(1) + 'T' : '$' + Math.round(v / 1e9) + 'B'; }, box = document.getElementById('price'), H = box.clientWidth < 560 ? 320 : 400, R = 58, B = 24, T = 12;
-    var c = start(box, H, (G ? D.name : C) + ' daily close over the last 12 months, coloured by regime, with every sign' + (L.length ? ' and the 3 levels of the latest dip sign' : '')), W = c.W, svg = c.svg;
-    var vals = d.reduce(function (a, p) { return a.concat(p.close, p.sma200); }, L.map(function (l) { return l.latest; })), lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * .05; lo -= pad; hi += pad;
+    var c = start(box, H, (G ? D.name : C) + ' daily close over the last 12 months, coloured by regime, with every sign' + (L.length ? ' and the 3 levels of the latest ' + (G ? word(D) : 'dip') + ' sign' + (G && D.dip ? ' and of its own latest dip sign' : '') : '')), W = c.W, svg = c.svg;
+    var O = G ? own(D) : null, marks = O ? O.levels : [];
+    var vals = d.reduce(function (a, p) { return a.concat(p.close, p.sma200); }, L.concat(marks).map(function (l) { return l.latest; })), lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * .05; lo -= pad; hi += pad;
     var x = function (i) { return 4 + i * (W - R - 4) / (d.length - 1); }, y = function (v) { return H - B - (v - lo) / (hi - lo) * (H - B - T); };
     for (var a = 0, i = 1; i <= d.length; i++) if (i === d.length || d[i].regime !== d[a].regime) { el('rect', { x: x(a), width: x(Math.min(i, d.length - 1)) - x(a), y: T, height: H - B - T, style: 'fill:' + INK[d[a].regime] + ';opacity:.13' }, svg); a = i; }
-    steps(lo, hi, 5).forEach(function (v) { el('line', { x1: 4, x2: W - R, y1: y(v), y2: y(v), style: 'stroke:var(--line)' }, svg); if (L.every(function (l) { return Math.abs(y(l.latest) - y(v)) > 14; })) el('text', { x: W - R + 6, y: y(v) + 4 }, svg, tick(v)); });
+    steps(lo, hi, 5).forEach(function (v) { el('line', { x1: 4, x2: W - R, y1: y(v), y2: y(v), style: 'stroke:var(--line)' }, svg); if (L.concat(marks).every(function (l) { return Math.abs(y(l.latest) - y(v)) > 14; })) el('text', { x: W - R + 6, y: y(v) + 4 }, svg, tick(v)); });
     var every = W < 560 ? 3 : 1;
     d.forEach(function (p, i) { var m = +p.day.slice(5, 7) - 1; if (p.day.slice(8) === '01' && m % every === 0 && x(i) > 14 && x(i) < W - R - 10) el('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' }, svg, m ? fmt(ms(p.day), { month: 'short' }) : p.day.slice(0, 4)); });
     var path = function (k) { return d.map(function (p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(p[k]).toFixed(1); }).join(''); };
     el('path', { d: path('sma200'), style: 'fill:none;stroke:var(--mute);stroke-width:2' }, svg);
     el('path', { d: path('close'), style: 'fill:none;stroke:var(--acc);stroke-width:1.8' }, svg);
     var prev = -99;
-    L.slice().sort(function (a, b) { return b.latest - a.latest; }).forEach(function (l) { var py = y(l.latest), ty = Math.max(py + 4, prev + 14); prev = ty; el('line', { x1: x(d.length - 71), x2: W - R, y1: py, y2: py, style: 'stroke:var(--ink);stroke-dasharray:4 3' }, svg); el('text', { x: W - R + 6, y: ty, style: 'fill:var(--ink);font-weight:600' }, svg, show(l.latest)); });
+    L.concat(marks).sort(function (a, b) { return b.latest - a.latest; }).forEach(function (l) { var ink = marks.indexOf(l) < 0 ? 'var(--ink)' : 'var(--dip)', py = y(l.latest), ty = Math.max(py + 4, prev + 14); prev = ty; el('line', { x1: x(d.length - 71), x2: W - R, y1: py, y2: py, style: 'stroke:' + ink + ';stroke-dasharray:4 3' }, svg); el('text', { x: W - R + 6, y: ty, style: 'fill:' + ink + ';font-weight:600' }, svg, show(l.latest)); });
     d.forEach(function (p, i) { if (p.sign) el('path', { d: 'M' + x(i) + ',' + (y(p.close) + (D.up ? -5 : 5)) + (D.up ? 'l5,-9h-10z' : 'l5,9h-10z'), style: 'fill:' + (G ? 'var(--ink)' : buys(p.regime) ? 'var(--up)' : 'var(--dn)') }, svg); });
+    if (O) d.forEach(function (p, i) { if (O.signs.indexOf(p.day) >= 0) el('path', { d: 'M' + x(i) + ',' + (y(p.close) + 5) + 'l5,9h-10z', style: 'fill:var(--dip)' }, svg); });
     var dot = el('circle', { r: 4, style: 'fill:var(--acc);display:none' }, svg);
     svg.onpointermove = function (e) { var i = Math.max(0, Math.min(d.length - 1, Math.round((c.at(e) - 4) / (W - R - 4) * (d.length - 1)))), p = d[i]; dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(p.close)); dot.style.display = '';
-      c.tip([date(p.day), 'Close ' + show(p.close), '200-day SMA ' + show(p.sma200), NAME[p.regime] + ' market' + (p.sign ? (G ? ', ' + word(D) + ' sign' : buys(p.regime) ? ', buy sign' : ', watch-only sign') : '')], x(i), y(p.close) - 95); };
+      c.tip([date(p.day), 'Close ' + show(p.close), '200-day SMA ' + show(p.sma200), NAME[p.regime] + ' market' + (p.sign ? (G ? ', ' + word(D) + ' sign' : buys(p.regime) ? ', buy sign' : ', watch-only sign') : '') + (O && O.signs.indexOf(p.day) >= 0 ? ', dip sign' : '')], x(i), y(p.close) - 95); };
     svg.onpointerleave = function () { dot.style.display = 'none'; c.tip(null); };
   }
   function bars() {
@@ -269,7 +286,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
     G = GAUGES[id] ? id : null; if (!G) C = ALL[id] ? id : 'BTC'; D = G ? GAUGES[G] : ALL[C]; all = false;
     pick.innerHTML = Object.keys(ALL).map(function (k) { var c = ALL[k], n = c.now, act = !c.watch && n.sign && n.size;
       return button(k, !G && k === C, k, act ? 'up' : '', act ? 'Buy sign' : c.watch ? (n.sign ? 'Sign, watch only' : 'Watch only') : !n.size ? (n.sign ? 'Bear, watch sign' : 'Bear, wait') : NAME[n.regime] + ', no sign'); }).join('');
-    pickG.innerHTML = Object.keys(GAUGES).map(function (k) { var n = GAUGES[k].now; return button(k, k === G, GAUGES[k].name, n.sign || n.in_dip ? 'mx' : '', stand(GAUGES[k])); }).join('');
+    pickG.innerHTML = Object.keys(GAUGES).map(function (k) { var n = GAUGES[k].now; return button(k, k === G, GAUGES[k].name, n.sign || n.in_dip || (GAUGES[k].dip && GAUGES[k].dip.now.in_dip) ? 'mx' : '', line(GAUGES[k])); }).join('');
     if (G) renderGauge(); else render();
     wide = app.clientWidth;
   }

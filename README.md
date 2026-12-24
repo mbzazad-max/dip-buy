@@ -22,7 +22,7 @@ A separate dip needs an 8% recovery, on BTC's closes where the sign is BTC's. Wa
 
 ### Market gauges (`reference/gauges.js`, `GAUGES` in `build/build.js`)
 TOTAL, TOTAL2ES, USDT.D and USDT.D + USDC.D (`#total`, `#total2es`, `#usdtd`, `#usdtusdc`). They say "crypto is in a dip" and are never a buy sign: no buy levels.
-- **Wording:** a stablecoin gauge is at a high while BTC is in a dip, never in a dip at the same time. Its pages and emails say spike, and that a spike means crypto is in a dip.
+- **Stablecoin gauges have two readings.** A spike (a high, crypto is in a dip) is what the emails report. Their own dip (`dip` in data.json) uses the same rules the normal way up, with 3 levels going down. It is on the page only, sends no email, and can overlap a spike because each lasts until an 8% move back.
 - **Levels:** 3 dip levels, as far apart as BTC's: the sign's close, then 8% and 16% deeper (over it for the two that rise). Reached on a daily close, before a 10% bounce and within 90 days.
 - **Sign:** BTC's three checks on the gauge's own closes. USDT.D and USDT.D + USDC.D rise when crypto falls, so theirs are turned upside down: highest close in 7 days, RSI(7) over 55, close over the 20-day SMA.
 - A new dip counts as separate once a day has closed 8% back from the furthest close since the last sign. The regime shown is BTC's.
