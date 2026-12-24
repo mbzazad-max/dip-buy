@@ -6,7 +6,7 @@ const assert = require('assert');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const PUB = path.join(__dirname, '../public');
 const file = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
-const { coins } = JSON.parse(file('data.json'));
+const { coins, gauges } = JSON.parse(file('data.json'));
 
 (async () => {
   const errors = [], vc = new VirtualConsole();
@@ -18,10 +18,10 @@ const { coins } = JSON.parse(file('data.json'));
   await new Promise((r) => setTimeout(r, 300));
   const doc = dom.window.document, $ = (q) => doc.querySelector(q);
   assert.deepStrictEqual(errors, []);
-  assert.deepStrictEqual([...doc.querySelectorAll('#coins button')].map((b) => b.dataset.coin), ['BTC', 'SOL', 'ETH', 'BNB']);
+  assert.deepStrictEqual([...doc.querySelectorAll('#coins button')].map((b) => b.dataset.id), ['BTC', 'SOL', 'ETH', 'BNB']);
   assert(!$('#cfresh').hidden, 'freshness strip');
   for (const [coin, D] of Object.entries(coins)) {
-    $(`#coins [data-coin=${coin}]`).click();
+    $(`#coins [data-id=${coin}]`).click();
     const text = doc.querySelector('.wrap').textContent;
     for (const id of ['now', 'regime', 'sign', 'chart', 'dips', 'years', 'rules']) assert($('#' + id), coin + ': missing section ' + id);
     assert(!/NaN|undefined|null|Infinity|Invalid Date/.test(text), coin + ': a value did not work out');
@@ -37,6 +37,24 @@ const { coins } = JSON.parse(file('data.json'));
     assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, coin + ': every dip');
     assert.deepStrictEqual(errors, []);
     console.log(coin + ' renders: ' + D.dips.length + ' dips, ' + D.years.length + ' yearly lines.');
+  }
+  assert.deepStrictEqual([...doc.querySelectorAll('#gauges button')].map((b) => b.dataset.id), ['TOTAL', 'TOTAL2ES', 'USDTD', 'USDTUSDC']);
+  for (const [id, D] of Object.entries(gauges)) {
+    $(`#gauges [data-id=${id}]`).click();
+    const text = doc.querySelector('.wrap').textContent, now = $('#now').textContent;
+    for (const s of ['now', 'sign', 'four', 'chart', 'years', 'dips', 'rules']) assert($('#' + s), D.name + ': missing section ' + s);
+    assert(!$('#levels') && !$('#regime'), D.name + ': no buy levels on a gauge');
+    assert(!/NaN|undefined|null|Infinity|Invalid Date/.test(text), D.name + ': a value did not work out');
+    assert(!/buy/i.test($('#app').textContent.replace($('#rules').textContent, '')), D.name + ': a gauge must not talk about buying');
+    assert(now.includes(D.up ? 'It rises when crypto dips' : 'It falls when crypto dips'), D.name + ': which way a dip goes');
+    assert(/^(Dip sign: |Still in the dip|No dip sign)/.test(now) && /^Dip sign: /.test(now) === D.now.sign, D.name + ': headline');
+    assert.strictEqual(doc.querySelectorAll('#four tbody tr').length, 4);
+    assert.strictEqual(doc.querySelectorAll('#price svg path').length, 2 + D.chart.filter((p) => p.sign).length, D.name + ': one mark per sign');
+    assert.strictEqual(doc.querySelectorAll('#years tbody tr').length, D.years.length + 1);
+    $('#more').click();
+    assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, D.name + ': every dip');
+    assert.deepStrictEqual(errors, []);
+    console.log(D.name + ' renders: ' + D.dips.length + ' dips.');
   }
   dom.window.close();
 })().catch((e) => { console.log('::error::' + e.message); process.exit(1); });
