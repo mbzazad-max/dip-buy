@@ -22,7 +22,7 @@ A separate dip needs an 8% recovery, on BTC's closes where the sign is BTC's. Wa
 
 ### Market gauges (`reference/gauges.js`, `GAUGES` in `build/build.js`)
 TOTAL, TOTAL2ES, USDT.D and USDT.D + USDC.D (`#total`, `#total2es`, `#usdtd`, `#usdtusdc`). They say "crypto is in a dip" and are never a buy sign: no buy levels.
-- **Stablecoin gauges have two readings.** A spike (a high, crypto is in a dip) is what the emails report. Their own dip (`dip` in data.json) uses the same rules the normal way up, with 3 levels going down. It is on the page only, sends no email, and can overlap a spike because each lasts until an 8% move back.
+- **Stablecoin gauges have two readings.** A spike (a high, crypto is in a dip) means money is moving into stablecoins. Their own dip (`dip` in data.json) uses the same rules the normal way up, with 3 levels going down. Both send emails. The two can overlap because each lasts until an 8% move back.
 - **Levels:** 3 dip levels, as far apart as BTC's: the sign's close, then 8% and 16% deeper (over it for the two that rise). Reached on a daily close, before a 10% bounce and within 90 days.
 - **Sign:** BTC's three checks on the gauge's own closes. USDT.D and USDT.D + USDC.D rise when crypto falls, so theirs are turned upside down: highest close in 7 days, RSI(7) over 55, close over the 20-day SMA.
 - A new dip counts as separate once a day has closed 8% back from the furthest close since the last sign. The regime shown is BTC's.
@@ -43,7 +43,7 @@ Gauges: `tv/CRYPTOCAP_<gauge>/1D` (history), later days from closed 4H candles (
 - One email per new dip sign on a closed day, all coins together. The workflow opens a GitHub issue that mentions the owner, and GitHub emails it.
 - BTC and SOL in a bull or mixed market: "BUY SIGN" with the three buy prices. ETH, BNB and any coin in a bear market: "Watch only, not a buy".
 - Later signs in the same dip send nothing, except the first one that counts as a buy after the market leaves bear.
-- Market gauges: the first sign of each new dip on any of the four, in the same email as the coins when both are new. It reads "Crypto dip sign, not a buy".
+- Market gauges: the first sign of each new dip on any of the four, in the same email as the coins when both are new. It reads "Crypto dip sign, not a buy". The stablecoin gauges email on a spike and on their own dip ("Stablecoin dip sign, not a buy").
 - `history/alerts.json` holds the last day checked, for the coins and for each gauge (gauges can arrive later). Every day after it is checked, so a late build still reports its signs. No file: the next build only records the day.
 - `node tests/alerts.js` checks the rules. Run the workflow with `test_email` for a test email.
 

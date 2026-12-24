@@ -3,7 +3,8 @@
    Usage: node build/alerts.js <out.json> [--test]   Reads public/data.json, so an email always matches the page.
    - BTC or SOL outside a bear market: a buy sign, with the three buy prices. Everything else is marked watch only, not a buy.
    - Later signs in the same dip send nothing, except the first that counts as a buy after the market leaves bear.
-   - Market gauges (owner, 24 Dec 2026): the first sign of each new dip. It says crypto is in a dip, never a buy.
+   - Market gauges (owner, 24 Dec 2026): the first sign of each new dip, never a buy. The stablecoin gauges send two kinds:
+     a spike (crypto is in a dip) and a dip of their own (g.dip, the gauge itself is falling).
    - State (history/alerts.json): the last day checked, and one per gauge, because gauges can arrive later than coins. Every day after it is checked, so a late build still reports its signs.
    The workflow opens a GitHub issue per email (build/send_alerts.sh) and GitHub emails it to the owner.
    --test: the newest day with a gauge dip sign, marked as a test. Reads and writes no state. */
@@ -37,18 +38,21 @@ function find(coins, since) {
 }
 
 const amount = (g, v) => (g.up ? v.toFixed(2) + '%' : v >= 1e12 ? '$' + (v / 1e12).toFixed(2) + 'T' : '$' + (v / 1e9).toFixed(1) + 'B');
-/* New dips on the gauges after each one's own last day: [{ id, name, day, value, regime }]. A gauge with no saved day only gets its day recorded. */
+/* New dips and spikes on the gauges after each one's own last day: [{ id, name, up, own, day, value, levels, regime }]. own: a stablecoin gauge's own dip. A gauge with no saved day only gets its day recorded. */
 function findGauges(gauges, since) {
-  return Object.entries(gauges).flatMap(([id, g]) => (since[id] ? g.dips.filter((x) => x.day > since[id]).map((x) => ({ id, name: g.name, up: !!g.up, day: x.day, value: x.value, regime: x.regime })) : []))
+  const list = (id, g, dips, own) => dips.filter((x) => x.day > since[id]).map((x) => ({ id, name: g.name, up: !!g.up && !own, own, day: x.day, value: x.value, levels: x.levels, regime: x.regime }));
+  return Object.entries(gauges).flatMap(([id, g]) => (since[id] ? list(id, g, g.dips, false).concat(g.dip ? list(id, g, g.dip.dips, true) : []) : []))
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 function gaugeSection(found, gauges) {
   // a stablecoin gauge is at a high while crypto is in a dip, so its own word is spike
   const word = (g) => (g.up ? 'spike' : 'dip');
-  const standing = Object.values(gauges).map((g) => `| ${g.name} | ${amount(g, g.now.value)} on ${date(ms(g.now.day))} | ${g.now.sign ? `New ${word(g)} sign` : g.now.in_dip ? `Still in a ${word(g)}` : `No ${word(g)} sign`} |`);
-  return `### Market gauges: crypto is in a dip, not a buy sign\n\n` + found.map((s) => { const g = gauges[s.id];
-    return `- **${s.name}** closed at **${amount(g, s.value)}** on ${date(ms(s.day))} (${sydney(ms(s.day) + DAY)} Sydney), a new ${word(g)} sign. ${g.up ? 'It moves opposite to BTC, so this high means crypto is in a dip.' : 'It falls with crypto, so this low means crypto is in a dip.'}`; }).join('\n') +
-    `\n\nBTC's market regime was ${found[found.length - 1].regime}. These signs do not tell you the dip is over.\n\n| Gauge | Last close | Now |\n|---|---|---|\n${standing.join('\n')}`;
+  const now = (n, w) => (n.sign ? `New ${w} sign` : n.in_dip ? `Still in a ${w}` : `No ${w} sign`);
+  const standing = Object.values(gauges).map((g) => `| ${g.name} | ${amount(g, g.now.value)} on ${date(ms(g.now.day))} | ${now(g.now, word(g))}${g.dip ? '. Its own dip: ' + now(g.dip.now, 'dip').toLowerCase() : ''} |`);
+  const crypto = found.some((s) => !s.own), own = found.some((s) => s.own);
+  return `### Market gauges: ${[crypto && 'crypto is in a dip', own && 'stablecoin share is in a dip'].filter(Boolean).join(', ')}, not a buy sign\n\n` + found.map((s) => { const g = gauges[s.id];
+    return `- **${s.name}** closed at **${amount(g, s.value)}** on ${date(ms(s.day))} (${sydney(ms(s.day) + DAY)} Sydney), a new ${word(s)} sign. ${s.own ? `This is ${s.name} itself falling, not a dip in crypto.` : s.up ? 'It moves opposite to BTC, so this high means crypto is in a dip.' : 'It falls with crypto, so this low means crypto is in a dip.'} The 3 ${word(s)} levels: ${s.levels.map((v) => amount(g, v)).join(', ')}.`; }).join('\n') +
+    `\n\nBTC's market regime was ${found[found.length - 1].regime}. These signs do not tell you the move is over.\n\n| Gauge | Last close | Now |\n|---|---|---|\n${standing.join('\n')}`;
 }
 
 function buySection(s, R) {
@@ -71,7 +75,7 @@ function email(signs, coins, dips = [], gauges = {}) {
   const names = (list) => [...new Set(list.map((s) => s.coin))].join(', '), buys = signs.filter((s) => s.buy), watch = signs.filter((s) => !s.buy);
   const days = [...new Set(signs.concat(dips).map((s) => s.day))].sort(), when = days.length > 1 ? `${date(ms(days[0]))} to ${date(ms(days[days.length - 1]))}` : date(ms(days[0]));
   const names2 = [...new Set(dips.map((s) => `${s.name} ${s.up ? 'spike' : 'dip'}`))].join(', ');
-  if (!signs.length) return { title: `Crypto dip sign, not a buy: ${names2}, ${when}`, body: foot(gaugeSection(dips, gauges), dips[0].id) };
+  if (!signs.length) return { title: `${dips.every((s) => s.own) ? 'Stablecoin dip sign' : dips.some((s) => s.own) ? 'Market gauge signs' : 'Crypto dip sign'}, not a buy: ${names2}, ${when}`, body: foot(gaugeSection(dips, gauges), dips[0].id) };
   const title = (buys.length ? `BUY SIGN: ${names(buys)}${watch.length ? ` (watch only: ${names(watch)})` : ''}, ${when}` : `Watch only, not a buy: dip sign on ${names(watch)}, ${when}`) + (dips.length ? ` + market gauges: ${names2}` : '');
   const body = buys.concat(watch).map((s) => (s.buy ? buySection(s, coins[s.coin].rules) : watchSection(s, coins[s.coin]))).concat(dips.length ? gaugeSection(dips, gauges) : []).join('\n\n');
   return { title, body: foot(body, signs.find((s) => s.buy === !!buys.length).coin) };
