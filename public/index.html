@@ -202,6 +202,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
       '<section class="card" id="dips"><h2>Each dip and what happened next</h2><p class="note">Closes only. Grey rows began in a bear market.' + (up ? ' Moves are % of the gauge itself: from 10.00% to 9.00% is a 10% fall.' : '') + '</p><div class="scroll"><table><thead><tr><th>First sign</th><th>Regime</th><th>Close</th><th>' + (up ? 'Highest' : 'Lowest') + ' after</th><th>' + (up ? 'Fell ' : 'Rose ') + R.bounce_pct + '%</th><th>BTC ' + R.btc_days + ' days later</th></tr></thead><tbody id="diprows">' + gaugeRows() + '</tbody></table></div><button type="button" class="more" id="more" aria-expanded="false">Show every dip since ' + R.from + '</button></section>' +
       '<details class="card" id="rules"><summary>Rules and limits</summary><ul>' + [
         'A dip sign is not a buy sign. Buy levels are only on the BTC and SOL pages.',
+        'You get an email at the first sign of each new dip, not for later signs in the same dip.',
         'A new dip counts as separate once a day has closed ' + R.rearm_pct + '% ' + (up ? 'below the highest' : 'above the lowest') + ' close since the last sign.',
         '"' + (up ? 'Highest' : 'Lowest') + ' after" is the furthest close before the 10% ' + (up ? 'fall' : 'rise') + ', or within ' + R.window + ' days if there was none.',
         'The regime is BTC\'s, the same as on the coin pages. It does not change the sign.',

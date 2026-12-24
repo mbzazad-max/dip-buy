@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-/* Alert emails (owner, 23 Dec 2026): one email when a closed day starts a new dip on any coin, all coins together.
+/* Alert emails (owner, 23 Dec 2026): one email when a closed day starts a new dip on any coin or market gauge, all together.
    Usage: node build/alerts.js <out.json> [--test]   Reads public/data.json, so an email always matches the page.
    - BTC or SOL outside a bear market: a buy sign, with the three buy prices. Everything else is marked watch only, not a buy.
    - Later signs in the same dip send nothing, except the first that counts as a buy after the market leaves bear.
-   - State (history/alerts.json): the last day checked. Every day after it is checked, so a late build still reports its signs.
+   - Market gauges (owner, 24 Dec 2026): the first sign of each new dip. It says crypto is in a dip, never a buy.
+   - State (history/alerts.json): the last day checked, and one per gauge, because gauges can arrive later than coins. Every day after it is checked, so a late build still reports its signs.
    The workflow opens a GitHub issue per email (build/send_alerts.sh) and GitHub emails it to the owner.
-   --test: the newest day with a real buy sign, marked as a test. Reads and writes no state. */
+   --test: the newest day with a gauge dip sign, marked as a test. Reads and writes no state. */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -35,6 +36,19 @@ function find(coins, since) {
   return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 
+const amount = (g, v) => (g.up ? v.toFixed(2) + '%' : v >= 1e12 ? '$' + (v / 1e12).toFixed(2) + 'T' : '$' + (v / 1e9).toFixed(1) + 'B');
+/* New dips on the gauges after each one's own last day: [{ id, name, day, value, regime }]. A gauge with no saved day only gets its day recorded. */
+function findGauges(gauges, since) {
+  return Object.entries(gauges).flatMap(([id, g]) => (since[id] ? g.dips.filter((x) => x.day > since[id]).map((x) => ({ id, name: g.name, day: x.day, value: x.value, regime: x.regime })) : []))
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+function gaugeSection(found, gauges) {
+  const standing = Object.values(gauges).map((g) => `| ${g.name} | ${amount(g, g.now.value)} on ${date(ms(g.now.day))} | ${g.now.sign ? 'Dip sign' : g.now.in_dip ? 'Still in a dip' : 'No dip sign'} |`);
+  return `### Market gauges: crypto is in a dip, not a buy sign\n\n` + found.map((s) => { const g = gauges[s.id];
+    return `- **${s.name}** closed at **${amount(g, s.value)}** on ${date(ms(s.day))} (${sydney(ms(s.day) + DAY)} Sydney), a new dip sign. It ${g.up ? 'rises' : 'falls'} when crypto dips.`; }).join('\n') +
+    `\n\nBTC's market regime was ${found[found.length - 1].regime}. A dip sign does not tell you the dip is over.\n\n| Gauge | Last close | Now |\n|---|---|---|\n${standing.join('\n')}`;
+}
+
 function buySection(s, R) {
   const size = s.regime === 'bull' ? 100 : 50, n = R.steps_pct.length, prices = R.steps_pct.map((x) => s.close * (1 - x / 100));
   const target = (k) => (k + 1) / prices.slice(0, k + 1).reduce((a, p) => a + 1 / p, 0) * (1 + R.target_pct / 100); // from the average price paid
@@ -50,32 +64,41 @@ function watchSection(s, D) {
     `${D.sign_from === s.coin ? '' : `, and ${D.sign_from} gave the dip sign`}. The market regime is ${s.regime}. ` +
     (D.watch || 'The plan does not buy in a bear market.');
 }
-function email(signs, coins) {
+const foot = (body, id) => `${body}\n\nThese are rules tested on past prices, not advice. Prices may have moved since the close.\n${SITE}#${id.toLowerCase()}`;
+function email(signs, coins, dips = [], gauges = {}) {
   const names = (list) => [...new Set(list.map((s) => s.coin))].join(', '), buys = signs.filter((s) => s.buy), watch = signs.filter((s) => !s.buy);
-  const days = [...new Set(signs.map((s) => s.day))], when = days.length > 1 ? `${date(ms(days[0]))} to ${date(ms(days[days.length - 1]))}` : date(ms(days[0]));
-  const title = buys.length ? `BUY SIGN: ${names(buys)}${watch.length ? ` (watch only: ${names(watch)})` : ''}, ${when}` : `Watch only, not a buy: dip sign on ${names(watch)}, ${when}`;
-  const body = buys.concat(watch).map((s) => (s.buy ? buySection(s, coins[s.coin].rules) : watchSection(s, coins[s.coin]))).join('\n\n');
-  return { title, body: `${body}\n\nThese are rules tested on past prices, not advice. Prices may have moved since the close.\n${SITE}#${signs.find((s) => s.buy === !!buys.length).coin.toLowerCase()}` };
+  const days = [...new Set(signs.concat(dips).map((s) => s.day))].sort(), when = days.length > 1 ? `${date(ms(days[0]))} to ${date(ms(days[days.length - 1]))}` : date(ms(days[0]));
+  const names2 = [...new Set(dips.map((s) => s.name))].join(', ');
+  if (!signs.length) return { title: `Crypto dip sign, not a buy: ${names2}, ${when}`, body: foot(gaugeSection(dips, gauges), dips[0].id) };
+  const title = (buys.length ? `BUY SIGN: ${names(buys)}${watch.length ? ` (watch only: ${names(watch)})` : ''}, ${when}` : `Watch only, not a buy: dip sign on ${names(watch)}, ${when}`) + (dips.length ? ` + market gauges: ${names2}` : '');
+  const body = buys.concat(watch).map((s) => (s.buy ? buySection(s, coins[s.coin].rules) : watchSection(s, coins[s.coin]))).concat(dips.length ? gaugeSection(dips, gauges) : []).join('\n\n');
+  return { title, body: foot(body, signs.find((s) => s.buy === !!buys.length).coin) };
 }
 
-/* st: { day } or null on the first run, which only records the day */
-function alerts(coins, st) {
-  const last = coins.BTC.now.day, signs = st ? find(coins, st.day) : [];
-  return { list: signs.length ? [email(signs, coins)] : [], state: { day: st && st.day > last ? st.day : last } };
+/* st: { day, gauges: { id: day } } or null on the first run, which only records the day */
+function alerts(coins, st, gauges = {}) {
+  const last = coins.BTC.now.day, signs = st ? find(coins, st.day) : [], seen = (st && st.gauges) || {}, dips = findGauges(gauges, seen);
+  const days = { ...seen }; for (const [id, g] of Object.entries(gauges)) if (!(days[id] > g.now.day)) days[id] = g.now.day;
+  return { list: signs.length || dips.length ? [email(signs, coins, dips, gauges)] : [], state: { day: st && st.day > last ? st.day : last, gauges: days } };
 }
-function sample(coins) {
+function sample(coins, gauges = {}) {
+  const zero = Object.fromEntries(Object.keys(gauges).map((id) => [id, '0'])), latest = findGauges(gauges, zero).pop();
+  if (latest) {
+    const e = email([], coins, findGauges(gauges, zero).filter((s) => s.day === latest.day), gauges);
+    return { title: 'TEST: ' + e.title, body: `**This is a test of the market gauge alert.** It repeats the signs of ${date(ms(latest.day))}, so nothing new has happened.\n\n${e.body}` };
+  }
   const all = find(coins, ''), pick = all.filter((s) => s.buy).pop() || all[all.length - 1], e = email(all.filter((s) => s.day === pick.day), coins);
   return { title: 'TEST: ' + e.title, body: `**This is a test of the Dip Buy alert.** It repeats the signs of ${date(ms(pick.day))}, so nothing new has happened.\n\n${e.body}` };
 }
 
-module.exports = { alerts, find, email, sample };
+module.exports = { alerts, find, findGauges, email, sample };
 
 if (require.main === module) {
   const root = path.resolve(__dirname, '..'), file = path.join(root, 'history/alerts.json');
-  const { coins } = JSON.parse(fs.readFileSync(path.join(root, 'public/data.json'), 'utf8'));
-  if (process.argv.includes('--test')) { fs.writeFileSync(process.argv[2], JSON.stringify([sample(coins)])); return; }
+  const { coins, gauges } = JSON.parse(fs.readFileSync(path.join(root, 'public/data.json'), 'utf8'));
+  if (process.argv.includes('--test')) { fs.writeFileSync(process.argv[2], JSON.stringify([sample(coins, gauges)])); return; }
   // a file that does not parse stops here rather than losing the state
-  const { list, state } = alerts(coins, fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
+  const { list, state } = alerts(coins, fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null, gauges);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(state) + '\n');
   fs.writeFileSync(process.argv[2], JSON.stringify(list));
