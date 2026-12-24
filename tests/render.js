@@ -46,16 +46,26 @@ const { coins, gauges } = JSON.parse(file('data.json'));
     assert(!$('#regime') && doc.querySelectorAll('#levels tbody tr').length === 3, D.name + ': 3 dip levels');
     assert(D.levels.every((l, k) => !k || (D.up ? l.latest > D.levels[k - 1].latest : l.latest < D.levels[k - 1].latest)), D.name + ': levels go deeper into the dip');
     assert(!/NaN|undefined|null|Infinity|Invalid Date/.test(text), D.name + ': a value did not work out');
-    assert(!/buy/i.test($('#app').textContent.replace($('#rules').textContent, '').replace('not where to buy', '')), D.name + ': a gauge must not talk about buying');
+    assert(!/buy/i.test($('#app').textContent.replace($('#rules').textContent, '').replace(/not where to buy/g, '')), D.name + ': a gauge must not talk about buying');
     assert(now.includes(D.up ? 'when crypto dips, it spikes up' : 'It falls when crypto dips'), D.name + ': which way a dip goes');
     assert((D.up ? /^(Spike sign: |Still in the spike|No spike sign)/ : /^(Dip sign: |Still in the dip|No dip sign)/).test(now) && /^(Dip|Spike) sign: /.test(now) === D.now.sign, D.name + ': headline');
     assert.strictEqual(doc.querySelectorAll('#four tbody tr').length, 4);
-    // USDT.D is high while crypto is low, so it is never itself in a dip
+    // the spike sections keep their own word; the gauge's own dip has its own sections
     if (D.up) for (const s of ['levels', 'sign', 'years', 'dips']) assert(!/dip/i.test($('#' + s + ' h2').textContent), D.name + ': a spike, not a dip');
-    assert.strictEqual(doc.querySelectorAll('#price svg path').length, 2 + D.chart.filter((p) => p.sign).length, D.name + ': one mark per sign');
+    assert.strictEqual(doc.querySelectorAll('#price svg path').length, 2 + D.chart.filter((p) => p.sign).length + (D.dip ? D.dip.signs.length : 0), D.name + ': one mark per sign');
     assert.strictEqual(doc.querySelectorAll('#years tbody tr').length, D.years.length + 1);
     $('#more').click();
     assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, D.name + ': every dip');
+    assert.strictEqual(!!D.dip, !!D.up, D.name + ': its own dip');
+    assert(/^(Yes|No)/.test($('#sign .list li').textContent), D.name + ': the checks say Yes or No');
+    if (D.dip) {
+      const O = D.dip, cells = [...doc.querySelectorAll('#diplevels tbody tr')].map((r) => r.children[1].textContent);
+      assert.deepStrictEqual(cells, O.levels.map((l) => l.latest.toFixed(2) + '%'), D.name + ': 3 levels of its own dip');
+      assert(O.levels.every((l, k) => !k || l.latest < O.levels[k - 1].latest) && /not a dip in crypto/.test($('#diplevels').textContent), D.name + ': its own dip goes down');
+      $('#ownmore').click();
+      assert.strictEqual(doc.querySelectorAll('#ownrows tr').length, O.dips.length, D.name + ': every dip of its own');
+      assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, D.name + ': the two lists are separate');
+    }
     assert.deepStrictEqual(errors, []);
     console.log(D.name + ' renders: ' + D.dips.length + ' dips.');
   }

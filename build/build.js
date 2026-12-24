@@ -85,7 +85,10 @@ function readGauges(DIP, btc, rowsOf) {
   const add = (lists) => { const [first, ...rest] = lists.map((l) => new Map(l.map((r) => [r.t, r.close]))); return [...first].filter(([t]) => rest.every((m) => m.has(t))).map(([t, x]) => ({ t, close: rest.reduce((a, m) => a + m.get(t), x) })); };
   for (const { id, name, what, up, parts, from } of GAUGES) {
     // a day BTC has not closed yet cannot be read for its regime
-    const g = gauge(add(parts.map(days)).filter((r) => regimes.has(r.t) || r.t < btc[btc.length - 1].t), { up, from, btc: btcClose, regimes, tools: DIP });
+    const rows = add(parts.map(days)).filter((r) => regimes.has(r.t) || r.t < btc[btc.length - 1].t), opts = { from, btc: btcClose, regimes, tools: DIP };
+    const g = gauge(rows, { ...opts, up });
+    // a stablecoin gauge has two readings: its spike (above) and its own dip, by the same rules the normal way up
+    if (up) { const { chart, ...own } = gauge(rows, opts); g.dip = { ...own, signs: chart.filter((p) => p.sign).map((p) => p.day) }; }
     const hourly = add(parts.map((sym) => rowsOf(`tv/CRYPTOCAP_${sym}/1H`))), last = hourly[hourly.length - 1];
     gauges[id] = { name, what, ...g, now: { ...g.now, value_now: last.close, value_t: last.t + H } };
   }
@@ -135,7 +138,7 @@ function main() {
   fs.writeFileSync(file, JSON.stringify({ sig, generated: NOW, coins, gauges }));
   fs.writeFileSync(path.join(OUT, 'freshness.json'), JSON.stringify({ generated: new Date(NOW * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' UTC', checked_at: NOW, checks, series }, null, 1));
   for (const [k, { now, dips }] of Object.entries(coins)) console.log(`Built ${k}: ${now.day} close ${now.close}, ${now.regime} (${now.points} of 3), sign ${now.sign ? 'yes' : 'no'}, ${dips.length} dips.`);
-  for (const g of Object.values(gauges)) console.log(`Built ${g.name}: ${g.now.day} ${g.now.value}, sign ${g.now.sign ? 'yes' : 'no'} (${g.now.checks_met} of 3), ${g.dips.length} dips.`);
+  for (const g of Object.values(gauges)) console.log(`Built ${g.name}: ${g.now.day} ${g.now.value}, sign ${g.now.sign ? 'yes' : 'no'} (${g.now.checks_met} of 3), ${g.dips.length} dips.` + (g.dip ? ` Its own dip: sign ${g.dip.now.sign ? 'yes' : 'no'} (${g.dip.now.checks_met} of 3), ${g.dip.dips.length} dips.` : ''));
 }
 
 try { main(); } catch (e) { console.log('::error::' + e.message + '. Nothing changed; the last good data stays.'); process.exit(1); }
