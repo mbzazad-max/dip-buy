@@ -21,7 +21,7 @@ Results are past prices before fees, with rules chosen on much of the same data.
 A separate dip needs an 8% recovery, on BTC's closes where the sign is BTC's. Watch-only coins show signs and a test record, never a buy sign or buy levels.
 
 ### Market gauges (`reference/gauges.js`, `GAUGES` in `build/build.js`)
-TOTAL, TOTAL2ES, USDT.D and USDT.D + USDC.D (`#total`, `#total2es`, `#usdtd`, `#usdtusdc`). They say "crypto is in a dip" and are never a buy sign: no buy levels and no alert emails.
+TOTAL, TOTAL2ES, USDT.D and USDT.D + USDC.D (`#total`, `#total2es`, `#usdtd`, `#usdtusdc`). They say "crypto is in a dip" and are never a buy sign: no buy levels.
 - **Sign:** BTC's three checks on the gauge's own closes. USDT.D and USDT.D + USDC.D rise when crypto falls, so theirs are turned upside down: highest close in 7 days, RSI(7) over 55, close over the 20-day SMA.
 - A new dip counts as separate once a day has closed 8% back from the furthest close since the last sign. The regime shown is BTC's.
 - The record shows a 10% bounce within 90 days, the furthest close before it, and BTC 30 days later, next to the same numbers from any day. The bounce rates are about equal, so a sign marks a dip and does not predict its end.
@@ -41,7 +41,8 @@ Gauges: `tv/CRYPTOCAP_<gauge>/1D` (history), later days from closed 4H candles (
 - One email per new dip sign on a closed day, all coins together. The workflow opens a GitHub issue that mentions the owner, and GitHub emails it.
 - BTC and SOL in a bull or mixed market: "BUY SIGN" with the three buy prices. ETH, BNB and any coin in a bear market: "Watch only, not a buy".
 - Later signs in the same dip send nothing, except the first one that counts as a buy after the market leaves bear.
-- `history/alerts.json` holds the last day checked. Every day after it is checked, so a late build still reports its signs. No file: the next build only records the day.
+- Market gauges: the first sign of each new dip on any of the four, in the same email as the coins when both are new. It reads "Crypto dip sign, not a buy".
+- `history/alerts.json` holds the last day checked, for the coins and for each gauge (gauges can arrive later). Every day after it is checked, so a late build still reports its signs. No file: the next build only records the day.
 - `node tests/alerts.js` checks the rules. Run the workflow with `test_email` for a test email.
 
 ## Builds
