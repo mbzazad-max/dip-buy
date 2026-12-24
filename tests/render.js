@@ -47,9 +47,11 @@ const { coins, gauges } = JSON.parse(file('data.json'));
     assert(D.levels.every((l, k) => !k || (D.up ? l.latest > D.levels[k - 1].latest : l.latest < D.levels[k - 1].latest)), D.name + ': levels go deeper into the dip');
     assert(!/NaN|undefined|null|Infinity|Invalid Date/.test(text), D.name + ': a value did not work out');
     assert(!/buy/i.test($('#app').textContent.replace($('#rules').textContent, '').replace('not where to buy', '')), D.name + ': a gauge must not talk about buying');
-    assert(now.includes(D.up ? 'It rises when crypto dips' : 'It falls when crypto dips'), D.name + ': which way a dip goes');
-    assert(/^(Dip sign: |Still in the dip|No dip sign)/.test(now) && /^Dip sign: /.test(now) === D.now.sign, D.name + ': headline');
+    assert(now.includes(D.up ? 'when crypto dips, it spikes up' : 'It falls when crypto dips'), D.name + ': which way a dip goes');
+    assert((D.up ? /^(Spike sign: |Still in the spike|No spike sign)/ : /^(Dip sign: |Still in the dip|No dip sign)/).test(now) && /^(Dip|Spike) sign: /.test(now) === D.now.sign, D.name + ': headline');
     assert.strictEqual(doc.querySelectorAll('#four tbody tr').length, 4);
+    // USDT.D is high while crypto is low, so it is never itself in a dip
+    if (D.up) for (const s of ['levels', 'sign', 'years', 'dips']) assert(!/dip/i.test($('#' + s + ' h2').textContent), D.name + ': a spike, not a dip');
     assert.strictEqual(doc.querySelectorAll('#price svg path').length, 2 + D.chart.filter((p) => p.sign).length, D.name + ': one mark per sign');
     assert.strictEqual(doc.querySelectorAll('#years tbody tr').length, D.years.length + 1);
     $('#more').click();
