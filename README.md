@@ -1,6 +1,6 @@
 # Dip Buy
 
-Daily dip plan for BTC and SOL, with ETH and BNB as watch only, at https://dashboards.mbzazad.workers.dev/dip-buy/ (owner-only, behind the home site's Cloudflare Access).
+Daily dip plan for BTC and SOL, with ETH and BNB as watch only, and dip signs for four market gauges, at https://dashboards.mbzazad.workers.dev/dip-buy/ (owner-only, behind the home site's Cloudflare Access).
 
 ## Rules (`reference/engine.js`, checked against `SHA256SUMS` on every build)
 - **Regime**, 1 point each: close above the 200-day SMA; that SMA higher than 30 days ago; BTC up for the year. 3 = bull (full amount), 2 = mixed (half), 0 or 1 = bear (signs are watch only).
@@ -20,11 +20,20 @@ Results are past prices before fees, with rules chosen on much of the same data.
 
 A separate dip needs an 8% recovery, on BTC's closes where the sign is BTC's. Watch-only coins show signs and a test record, never a buy sign or buy levels.
 
+### Market gauges (`reference/gauges.js`, `GAUGES` in `build/build.js`)
+TOTAL, TOTAL2ES, USDT.D and USDT.D + USDC.D (`#total`, `#total2es`, `#usdtd`, `#usdtusdc`). They say "crypto is in a dip" and are never a buy sign: no buy levels and no alert emails.
+- **Sign:** BTC's three checks on the gauge's own closes. USDT.D and USDT.D + USDC.D rise when crypto falls, so theirs are turned upside down: highest close in 7 days, RSI(7) over 55, close over the 20-day SMA.
+- A new dip counts as separate once a day has closed 8% back from the furthest close since the last sign. The regime shown is BTC's.
+- The record shows a 10% bounce within 90 days, the furthest close before it, and BTC 30 days later, next to the same numbers from any day. The bounce rates are about equal, so a sign marks a dip and does not predict its end.
+
 ## Data
 Market-Data `binance/BTCUSDT/1D`, with `tv/COINBASE_BTCUSD/1D` before 17 Aug 2017, and `binance/BTCUSDT/1H` for "BTC now" only. SOL, ETH and BNB use their own `binance/<coin>USDT` 1D and 1H.
 
+Gauges: `tv/CRYPTOCAP_<gauge>/1D` (history), later days from closed 4H candles (20:00 UTC close), and 1H for "now" only. They are uploaded from the owner's PC, so they can lag the coins. If they cannot be read, they keep their last good reading and the coins still update. TOTAL2ES has 18 missing days (2020, 2022): each repeats the close before it and is never a sign.
+
 - `node build/build.js <market-data dir> [--force]` writes `public/data.json` and `public/freshness.json`. It skips when no input changed, and a failure keeps the last good data.
 - `node tests/render.js` (needs jsdom) must pass before a deploy.
+- `node tests/gauges.js` checks the gauge rules in both directions.
 - `node tests/parity.js <candles.csv> <data.json>` compares BTC in a build with the rules run on another copy of the candles.
 - `node tests/study.js <market-data dir>` checks every coin's totals to 22 Dec 2026 against the study that picked the rules.
 

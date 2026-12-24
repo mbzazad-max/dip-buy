@@ -47,13 +47,18 @@ svg{display:block;width:100%}
 svg text{font:12px Inter,system-ui,sans-serif;fill:var(--mute);font-variant-numeric:tabular-nums}
 .tip{position:absolute;top:0;left:0;pointer-events:none;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12.5px;white-space:nowrap}
 .coins{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 14px}
+.pick{color:var(--mute);font-size:12.5px;margin:0 0 6px}
+.coins .mx{color:var(--warn)}
+tr.here td{font-weight:700}
+#four small{display:block;color:var(--mute);font-size:12px;font-weight:400}
+@media (max-width:480px){#four th,#four td{padding-left:4px;padding-right:4px}}
 .coins button{font:inherit;text-align:left;min-height:52px;min-width:0;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 .coins button[aria-pressed=true]{border-color:var(--ink);background:var(--card2)}
 .coins b{display:block;font-size:16px;line-height:1.3}
 .coins span{display:block;color:var(--mute);font-size:12.5px;line-height:1.3}
 .coins .up{color:var(--up)}
 .coins button:focus-visible{outline:2px solid var(--up);outline-offset:2px}
-@media (max-width:480px){.coins button{padding:8px}}
+@media (max-width:480px){.coins button{padding:8px}#gauges{grid-template-columns:1fr 1fr}}
 .more{font:600 14px Inter,system-ui,sans-serif;align-self:flex-start;min-height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
 .more:focus-visible,summary:focus-visible{outline:2px solid var(--up);outline-offset:2px}
 details.card{display:block}
@@ -64,14 +69,17 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
 <body>
 <div class="wrap">
 <h1>Dip Buy</h1>
-<p class="lede">Daily dips: read the market first, then buy in 3 parts. BTC and SOL have a buy plan. ETH and BNB are watch only.</p>
+<p class="lede">Daily dips: read the market first, then buy in 3 parts. BTC and SOL have a buy plan. ETH and BNB are watch only. The market gauges only say whether crypto is in a dip.</p>
+<p class="pick">Coins</p>
 <div class="coins" id="coins" role="group" aria-label="Coin"></div>
+<p class="pick">Market gauges</p>
+<div class="coins" id="gauges" role="group" aria-label="Market gauge"></div>
 <div id="app"><p class="lede">Loading…</p></div>
 </div>
 <script>
 (function () {
   'use strict';
-  var app = document.getElementById('app'), pick = document.getElementById('coins'), ALL, C = 'BTC', D, all = false;
+  var app = document.getElementById('app'), pick = document.getElementById('coins'), pickG = document.getElementById('gauges'), ALL, GAUGES, G = null, C = 'BTC', D, all = false;
   var NAME = { bull: 'Bull', mixed: 'Mixed', bear: 'Bear' }, TONE = { bull: 'up', mixed: 'mx', bear: 'dn' }, INK = { bull: 'var(--up)', mixed: 'var(--warn)', bear: 'var(--dn)' };
   var usd = function (v) { var dp = v < 1000 ? 2 : 0; return '$' + v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }); };
   var signed = function (v, dp) { var a = Math.abs(v).toFixed(dp); return (+a === 0 ? '' : v > 0 ? '+' : '−') + a + '%'; };
@@ -154,18 +162,72 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
     draw();
   }
 
+  // market gauges: is crypto in a dip? never a buy sign
+  var val = function (g, v) { return g.up ? v.toFixed(2) + '%' : v >= 1e12 ? '$' + (v / 1e12).toFixed(2) + 'T' : '$' + (v / 1e9).toFixed(1) + 'B'; };
+  var stand = function (n) { return n.sign ? 'Dip sign' : n.in_dip ? 'Still in a dip' : 'No dip sign'; };
+  var share = function (y) { return y.counted ? Math.round(100 * y.bounced / y.counted) + '%' : '–'; };
+  var move = function (v, dp) { return v == null ? '–' : signed(v, dp); };
+  function gaugeToday(n) {
+    var v = function (x) { return val(D, x); }, R = D.rules, up = D.up, closes = ms(n.day) + 2 * 864e5, over = up ? 'over' : 'under';
+    var head = n.sign ? 'Dip sign: crypto is in a dip' : n.in_dip ? 'Still in the dip of ' + short(n.dip_day) + ', no new sign' : 'No dip sign now';
+    return '<section class="card now" id="now" style="--c:' + (n.sign || n.in_dip ? 'var(--warn)' : 'var(--ink)') + '"><b>' + head + '</b><p>' + D.name + ' is ' + D.what + '. ' + (up ? 'It <strong>rises</strong> when crypto dips, as money moves into stablecoins, so a dip sign here is a high.' : 'It <strong>falls</strong> when crypto dips, so a dip sign here is a low.') + '</p>' +
+      '<p>It closed at <strong>' + v(n.value) + '</strong> on ' + date(n.day) + ' (UTC), with ' + n.checks_met + ' of 3 sign checks met.' + (n.in_dip ? ' The dip counts as over after a daily close at or ' + (up ? 'under ' : 'above ') + v(n.over_at) + ', ' + Math.abs((n.over_at / n.value - 1) * 100).toFixed(1) + '% away.' : '') + '</p></section>' +
+      '<section class="tiles">' +
+      tile('Regime, from BTC', NAME[n.regime], 'the market around the dip', TONE[n.regime]) +
+      tile('Dip sign at the last close', n.sign ? 'Yes' : 'No', 'last sign ' + date(n.last_sign), n.sign ? 'mx' : '') +
+      tile('Next sign needs a close at or ' + over, n.next_sign == null ? '–' : v(n.next_sign), n.day < ALL.BTC.now.day ? 'the ' + short(ALL.BTC.now.day) + ' close is not uploaded yet' : 'candle closes ' + sydney(closes)) +
+      tile(D.name + ' now', v(n.value_now), 'at ' + sydney(n.value_t * 1000)) + '</section>' +
+      '<div class="two"><section class="card" id="sign"><h2>Dip sign: all three on one daily close</h2><ul class="list">' +
+      item(n.k1, (up ? 'Highest' : 'Lowest') + ' close in 7 days', v(n.value) + ', ' + (up ? 'highest' : 'lowest') + ' of the 6 days before ' + v(n.edge6)) +
+      item(n.k2, 'RSI(7) ' + over + ' ' + R.rsi, 'now ' + n.rsi7.toFixed(1)) +
+      item(n.k3, 'Close ' + over + ' the 20-day SMA', v(n.value) + ' against ' + v(n.sma20)) +
+      '</ul><p class="note">' + (up ? 'BTC\'s three checks turned upside down, because this gauge rises when crypto falls.' : 'The same three checks as BTC\'s sign.') + '</p></section>' +
+      '<section class="card" id="four"><h2>All four gauges</h2><div class="scroll"><table><thead><tr><th>Gauge</th><th>Now</th><th>Checks</th><th>Last close</th></tr></thead><tbody>' +
+      Object.keys(GAUGES).map(function (k) { var g = GAUGES[k], m = g.now; return '<tr class="' + (k === G ? 'here' : '') + '"><td>' + g.name + '<small>' + (g.up ? 'rises' : 'falls') + ' in a dip</small></td><td class="' + (m.sign || m.in_dip ? 'mx' : '') + '">' + stand(m) + '</td><td>' + m.checks_met + ' of 3</td><td>' + val(g, m.value) + '</td></tr>'; }).join('') +
+      '</tbody></table></div><p class="note">They measure one market, so they usually sign within days of each other. Four signs are not four separate proofs.</p></section></div>';
+  }
+  function gaugeRow(x) {
+    return '<tr class="' + (x.regime === 'bear' ? 'watch' : '') + '"><td>' + date(x.day) + '</td><td class="' + TONE[x.regime] + '">' + NAME[x.regime] + '</td><td>' + val(D, x.value) + '</td><td>' + (x.worst === x.value ? 'none' : val(D, x.worst) + ' (' + signed(x.against, 1) + ')') + '</td><td>' + (x.bounced ? short(x.bounced) + ', ' + x.days + (x.days === 1 ? ' day' : ' days') : x.open ? 'not yet, until ' + short(x.until) : 'no') + '</td><td>' + move(x.btc, 1) + '</td></tr>';
+  }
+  function gaugeRows() { return D.dips.slice().reverse().slice(0, all ? undefined : 12).map(gaugeRow).join(''); }
+  function gaugeYear(y) { return '<tr class="' + (y.year === 'Total' ? 'total' : '') + '"><td>' + y.year + '</td><td>' + (y.year === 'Any day' ? '–' : y.dips) + '</td><td>' + share(y) + '</td><td>' + move(y.against, 1) + '</td><td>' + move(y.btc, 1) + '</td></tr>'; }
+  function renderGauge() {
+    var R = D.rules, total = D.years[D.years.length - 1], up = D.up, bounce = (up ? 'fell ' : 'rose ') + R.bounce_pct + '%';
+    app.innerHTML = gaugeToday(D.now) +
+      '<section class="card" id="chart"><h2>Every dip sign in the last 12 months</h2>' + key([['Bull', 'var(--up)', .35], ['Mixed', 'var(--warn)', .35], ['Bear', 'var(--dn)', .35], [D.name, 'var(--acc)'], ['200-day SMA', 'var(--mute)'], [(up ? '▼' : '▲') + ' dip sign', 'var(--ink)']]) + '<div class="chart" id="price"></div></section>' +
+      '<section class="card" id="years"><h2>What a dip sign has meant</h2><p>After a sign, ' + D.name + ' ' + bounce + ' within ' + R.window + ' days <strong>' + share(total) + '</strong> of the time. Starting from any day at all, it did so <strong>' + share(D.any) + '</strong> of the time. So the sign tells you crypto is in a dip. It does not tell you the dip is over.</p>' +
+      key([['Dips in a bull or mixed market', 'var(--up)'], ['Dips in a bear market', 'var(--dn)', .5]]) + '<div class="chart" id="bars"></div>' +
+      '<div class="scroll"><table><thead><tr><th>Year</th><th>Dips</th><th>' + (up ? 'Fell ' : 'Rose ') + R.bounce_pct + '% in ' + R.window + ' days</th><th>Typical further ' + (up ? 'rise' : 'fall') + ' first</th><th>BTC ' + R.btc_days + ' days later</th></tr></thead><tbody>' + D.years.concat(D.any).map(gaugeYear).join('') + '</tbody></table></div>' +
+      '<p class="note">Typical means the middle result (median). The ' + R.window + '-day columns count only signs at least ' + R.window + ' days old.</p></section>' +
+      '<section class="card" id="dips"><h2>Each dip and what happened next</h2><p class="note">Closes only. Grey rows began in a bear market.' + (up ? ' Moves are % of the gauge itself: from 10.00% to 9.00% is a 10% fall.' : '') + '</p><div class="scroll"><table><thead><tr><th>First sign</th><th>Regime</th><th>Close</th><th>' + (up ? 'Highest' : 'Lowest') + ' after</th><th>' + (up ? 'Fell ' : 'Rose ') + R.bounce_pct + '%</th><th>BTC ' + R.btc_days + ' days later</th></tr></thead><tbody id="diprows">' + gaugeRows() + '</tbody></table></div><button type="button" class="more" id="more" aria-expanded="false">Show every dip since ' + R.from + '</button></section>' +
+      '<details class="card" id="rules"><summary>Rules and limits</summary><ul>' + [
+        'A dip sign is not a buy sign. Buy levels are only on the BTC and SOL pages.',
+        'A new dip counts as separate once a day has closed ' + R.rearm_pct + '% ' + (up ? 'below the highest' : 'above the lowest') + ' close since the last sign.',
+        '"' + (up ? 'Highest' : 'Lowest') + ' after" is the furthest close before the 10% ' + (up ? 'fall' : 'rise') + ', or within ' + R.window + ' days if there was none.',
+        'The regime is BTC\'s, the same as on the coin pages. It does not change the sign.',
+        'The checks were taken from BTC\'s sign and not tuned to this gauge.',
+        'Values are TradingView\'s ' + (G === 'USDTUSDC' ? 'CRYPTOCAP:USDT.D plus CRYPTOCAP:USDC.D' : 'CRYPTOCAP:' + D.name) + ', closed daily candles (00:00 UTC). They are uploaded from your PC, so they can run behind the coins.' + (G === 'TOTAL2ES' ? ' TradingView has no value for 18 days in 2020 and 2022. Those days repeat the close before them and never give a sign.' : ''),
+        'This is a record of the past, not financial advice.'
+      ].map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul></details>';
+    document.getElementById('more').addEventListener('click', function () {
+      all = !all; this.setAttribute('aria-expanded', String(all)); this.textContent = all ? 'Show the last 12' : 'Show every dip since ' + R.from;
+      document.getElementById('diprows').innerHTML = gaugeRows();
+    });
+    draw();
+  }
+
   // charts
   function el(tag, at, parent, text) { var e = document.createElementNS('http://www.w3.org/2000/svg', tag); Object.keys(at).forEach(function (k) { e.setAttribute(k, at[k]); }); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; }
   function steps(lo, hi, n) { var raw = (hi - lo) / n, p = Math.pow(10, Math.floor(Math.log10(raw))), s = [1, 2, 5, 10].map(function (k) { return k * p; }).find(function (v) { return v >= raw; }), out = []; for (var v = Math.ceil(lo / s) * s; v <= hi; v += s) out.push(v); return out; }
   function start(box, H, label) { var W = box.clientWidth || 600; box.innerHTML = ''; var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, height: H, role: 'img', 'aria-label': label }); box.appendChild(svg); var tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; box.appendChild(tip);
     return { W: W, svg: svg, at: function (e) { var b = svg.getBoundingClientRect(); return (e.clientX - b.left) * W / b.width; }, tip: function (lines, x, y) { tip.hidden = !lines; if (!lines) return; tip.innerHTML = lines.join('<br>'); tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, x + 12)) + 'px'; tip.style.top = Math.max(0, y) + 'px'; } }; }
   function price() {
-    var d = D.chart, L = D.watch ? [] : D.levels, box = document.getElementById('price'), H = box.clientWidth < 560 ? 320 : 400, R = 58, B = 24, T = 12;
-    var c = start(box, H, C + ' daily close over the last 12 months, coloured by regime, with every sign' + (D.watch ? '' : ' and the 3 levels of the latest dip sign')), W = c.W, svg = c.svg;
+    var d = D.chart, L = G || D.watch ? [] : D.levels, show = G ? function (v) { return val(D, v); } : usd, tick = function (v) { return !G ? (hi > 10000 ? '$' + Math.round(v / 1000) + 'k' : '$' + v.toLocaleString('en-US')) : D.up ? +v.toFixed(1) + '%' : hi > 2e12 ? '$' + +(v / 1e12).toFixed(1) + 'T' : '$' + Math.round(v / 1e9) + 'B'; }, box = document.getElementById('price'), H = box.clientWidth < 560 ? 320 : 400, R = 58, B = 24, T = 12;
+    var c = start(box, H, (G ? D.name : C) + ' daily close over the last 12 months, coloured by regime, with every sign' + (L.length ? ' and the 3 levels of the latest dip sign' : '')), W = c.W, svg = c.svg;
     var vals = d.reduce(function (a, p) { return a.concat(p.close, p.sma200); }, L.map(function (l) { return l.latest; })), lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * .05; lo -= pad; hi += pad;
     var x = function (i) { return 4 + i * (W - R - 4) / (d.length - 1); }, y = function (v) { return H - B - (v - lo) / (hi - lo) * (H - B - T); };
     for (var a = 0, i = 1; i <= d.length; i++) if (i === d.length || d[i].regime !== d[a].regime) { el('rect', { x: x(a), width: x(Math.min(i, d.length - 1)) - x(a), y: T, height: H - B - T, style: 'fill:' + INK[d[a].regime] + ';opacity:.13' }, svg); a = i; }
-    steps(lo, hi, 5).forEach(function (v) { el('line', { x1: 4, x2: W - R, y1: y(v), y2: y(v), style: 'stroke:var(--line)' }, svg); if (L.every(function (l) { return Math.abs(y(l.latest) - y(v)) > 14; })) el('text', { x: W - R + 6, y: y(v) + 4 }, svg, hi > 10000 ? '$' + Math.round(v / 1000) + 'k' : '$' + v.toLocaleString('en-US')); });
+    steps(lo, hi, 5).forEach(function (v) { el('line', { x1: 4, x2: W - R, y1: y(v), y2: y(v), style: 'stroke:var(--line)' }, svg); if (L.every(function (l) { return Math.abs(y(l.latest) - y(v)) > 14; })) el('text', { x: W - R + 6, y: y(v) + 4 }, svg, tick(v)); });
     var every = W < 560 ? 3 : 1;
     d.forEach(function (p, i) { var m = +p.day.slice(5, 7) - 1; if (p.day.slice(8) === '01' && m % every === 0 && x(i) > 14 && x(i) < W - R - 10) el('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' }, svg, m ? fmt(ms(p.day), { month: 'short' }) : p.day.slice(0, 4)); });
     var path = function (k) { return d.map(function (p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(p[k]).toFixed(1); }).join(''); };
@@ -173,38 +235,41 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
     el('path', { d: path('close'), style: 'fill:none;stroke:var(--acc);stroke-width:1.8' }, svg);
     var prev = -99;
     L.forEach(function (l) { var py = y(l.latest), ty = Math.max(py + 4, prev + 14); prev = ty; el('line', { x1: x(d.length - 71), x2: W - R, y1: py, y2: py, style: 'stroke:var(--ink);stroke-dasharray:4 3' }, svg); el('text', { x: W - R + 6, y: ty, style: 'fill:var(--ink);font-weight:600' }, svg, usd(l.latest)); });
-    d.forEach(function (p, i) { if (p.sign) el('path', { d: 'M' + x(i) + ',' + (y(p.close) + 5) + 'l5,9h-10z', style: 'fill:' + (buys(p.regime) ? 'var(--up)' : 'var(--dn)') }, svg); });
+    d.forEach(function (p, i) { if (p.sign) el('path', { d: 'M' + x(i) + ',' + (y(p.close) + (D.up ? -5 : 5)) + (D.up ? 'l5,-9h-10z' : 'l5,9h-10z'), style: 'fill:' + (G ? 'var(--ink)' : buys(p.regime) ? 'var(--up)' : 'var(--dn)') }, svg); });
     var dot = el('circle', { r: 4, style: 'fill:var(--acc);display:none' }, svg);
     svg.onpointermove = function (e) { var i = Math.max(0, Math.min(d.length - 1, Math.round((c.at(e) - 4) / (W - R - 4) * (d.length - 1)))), p = d[i]; dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(p.close)); dot.style.display = '';
-      c.tip([date(p.day), 'Close ' + usd(p.close), '200-day SMA ' + usd(p.sma200), NAME[p.regime] + ' market' + (p.sign ? (buys(p.regime) ? ', buy sign' : ', watch-only sign') : '')], x(i), y(p.close) - 95); };
+      c.tip([date(p.day), 'Close ' + show(p.close), '200-day SMA ' + show(p.sma200), NAME[p.regime] + ' market' + (p.sign ? (G ? ', dip sign' : buys(p.regime) ? ', buy sign' : ', watch-only sign') : '')], x(i), y(p.close) - 95); };
     svg.onpointerleave = function () { dot.style.display = 'none'; c.tip(null); };
   }
   function bars() {
     var d = D.years.filter(function (y) { return y.year !== 'Total'; }), H = 220, B = 24, T = 20, top = Math.max.apply(null, d.map(function (y) { return y.dips; }).concat(12));
-    var c = start(document.getElementById('bars'), H, 'Separate ' + C + ' dips by year, split by bull or mixed market and bear market, with a line at 10'), W = c.W, svg = c.svg, slot = (W - 24) / d.length, w = slot * .7, y = function (v) { return H - B - v / top * (H - B - T); };
+    var c = start(document.getElementById('bars'), H, 'Separate ' + (G ? D.name : C) + ' dips by year, split by bull or mixed market and bear market' + (G ? '' : ', with a line at 10')), W = c.W, svg = c.svg, slot = (W - 24) / d.length, w = slot * .7, y = function (v) { return H - B - v / top * (H - B - T); };
     d.forEach(function (p, i) { var x = 24 + i * slot + (slot - w) / 2, m = x + w / 2;
       el('rect', { x: x, width: w, y: y(p.buys), height: y(0) - y(p.buys), style: 'fill:var(--up)' }, svg); el('rect', { x: x, width: w, y: y(p.dips), height: y(p.buys) - y(p.dips), style: 'fill:var(--dn);opacity:.5' }, svg);
       el('text', { x: m, y: H - 6, 'text-anchor': 'middle' }, svg, W < 480 ? '’' + p.year.slice(2) : p.year); el('text', { x: m, y: y(p.dips) - 5, 'text-anchor': 'middle' }, svg, p.dips); if (p.buys > 1 && p.watch) el('text', { x: m, y: y(p.buys) + 14, 'text-anchor': 'middle', style: 'fill:var(--bg);font-weight:600' }, svg, p.buys); });
-    el('line', { x1: 24, x2: W, y1: y(10), y2: y(10), style: 'stroke:var(--ink);stroke-dasharray:4 3' }, svg); el('text', { x: 0, y: y(10) + 4, style: 'fill:var(--ink);font-weight:600' }, svg, '10');
-    svg.onpointermove = function (e) { var i = Math.floor((c.at(e) - 24) / slot), p = d[i]; if (!p) return c.tip(null); c.tip([p.year, p.dips + ' separate dips', p.buys + (D.watch ? ' tested, ' : ' to buy, ') + p.watch + (D.watch ? ' in a bear market' : ' watch only')], 24 + (i + .5) * slot, 20); };
+    if (!G) el('line', { x1: 24, x2: W, y1: y(10), y2: y(10), style: 'stroke:var(--ink);stroke-dasharray:4 3' }, svg); if (!G) el('text', { x: 0, y: y(10) + 4, style: 'fill:var(--ink);font-weight:600' }, svg, '10');
+    svg.onpointermove = function (e) { var i = Math.floor((c.at(e) - 24) / slot), p = d[i]; if (!p) return c.tip(null); c.tip([p.year, p.dips + ' separate dips', p.buys + (G ? ' in a bull or mixed market, ' : D.watch ? ' tested, ' : ' to buy, ') + p.watch + (G || D.watch ? ' in a bear market' : ' watch only')], 24 + (i + .5) * slot, 20); };
     svg.onpointerleave = function () { c.tip(null); };
   }
   function draw() { price(); bars(); }
 
-  // coin buttons: one line each on where the coin stands
-  function choose(coin) {
-    C = ALL[coin] ? coin : 'BTC'; D = ALL[C]; all = false;
+  // buttons: one line each on where the coin or gauge stands
+  var button = function (id, on, name, tone, line) { return '<button type="button" data-id="' + id + '" aria-pressed="' + on + '"><b>' + name + '</b><span class="' + tone + '">' + line + '</span></button>'; };
+  function choose(id) {
+    G = GAUGES[id] ? id : null; if (!G) C = ALL[id] ? id : 'BTC'; D = G ? GAUGES[G] : ALL[C]; all = false;
     pick.innerHTML = Object.keys(ALL).map(function (k) { var c = ALL[k], n = c.now, act = !c.watch && n.sign && n.size;
-      return '<button type="button" data-coin="' + k + '" aria-pressed="' + (k === C) + '"><b>' + k + '</b><span class="' + (act ? 'up' : '') + '">' + (act ? 'Buy sign' : c.watch ? (n.sign ? 'Sign, watch only' : 'Watch only') : !n.size ? (n.sign ? 'Bear, watch sign' : 'Bear, wait') : NAME[n.regime] + ', no sign') + '</span></button>'; }).join('');
-    render(); wide = app.clientWidth;
+      return button(k, !G && k === C, k, act ? 'up' : '', act ? 'Buy sign' : c.watch ? (n.sign ? 'Sign, watch only' : 'Watch only') : !n.size ? (n.sign ? 'Bear, watch sign' : 'Bear, wait') : NAME[n.regime] + ', no sign'); }).join('');
+    pickG.innerHTML = Object.keys(GAUGES).map(function (k) { var n = GAUGES[k].now; return button(k, k === G, GAUGES[k].name, n.sign || n.in_dip ? 'mx' : '', stand(n)); }).join('');
+    if (G) renderGauge(); else render();
+    wide = app.clientWidth;
   }
-  pick.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.coin.toLowerCase()); choose(b.dataset.coin); pick.querySelector('[aria-pressed=true]').focus(); });
-  window.addEventListener('hashchange', function () { var k = location.hash.slice(1).toUpperCase(); if (ALL && ALL[k]) choose(k); });
+  [pick, pickG].forEach(function (group) { group.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.id.toLowerCase()); choose(b.dataset.id); group.querySelector('[aria-pressed=true]').focus(); }); });
+  window.addEventListener('hashchange', function () { var k = location.hash.slice(1).toUpperCase(); if (ALL && (ALL[k] || GAUGES[k])) choose(k); });
 
   var wide = 0;
   window.addEventListener('resize', function () { if (D && app.clientWidth !== wide) { wide = app.clientWidth; draw(); } });
   fetch('data.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function (j) { ALL = j.coins; choose(location.hash.slice(1).toUpperCase()); if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView(); } })
+    .then(function (j) { ALL = j.coins; GAUGES = j.gauges; choose(location.hash.slice(1).toUpperCase()); if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView(); } })
     .catch(function (e) { app.textContent = 'The data could not be loaded (' + e.message + '). Reload the page, or press Refresh.'; });
 })();
 </script>

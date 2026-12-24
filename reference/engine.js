@@ -116,6 +116,9 @@ window.DIP = (() => {
       for (let y = FROM; y <= S.yr[S.n - 1]; y++) out.push(line(String(y), D.filter((r) => r.year === y), S.single.filter((t) => S.yr[t.i] === y)));
       return out.concat({ ...line('Total', D, S.single), every_tied: tied(S, S.dips.filter((i) => SIZE[S.regime(i)]).map((i) => trade(S.X, i, SIZE[S.regime(i)]))), single_tied: tied(S, S.single) });
     },
+    // for the market gauges (reference/gauges.js): this market's regime on every day it can be read, and the same averages
+    regimes(history) { const S = study(join(history, []).days), out = new Map(); for (let i = 229; i < S.n; i++) out.set(S.X[i].t, S.regime(i)); return out; },
+    sma, rsi,
     chart(history, live) {
       const S = study(join(history, live).days), a = Math.max(0, S.n - 365), sg = new Set(S.signs), out = [];
       for (let i = a; i < S.n; i++) out.push({ day: day(S.X[i].t), close: S.c[i], sma200: S.m200[i], regime: S.regime(i), sign: sg.has(i) });
