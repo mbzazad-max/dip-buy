@@ -229,7 +229,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
         'A ' + w + ' sign is not a buy sign. Buy levels are only on the BTC and SOL pages.',
         'A ' + w + ' level counts as reached on a daily close, before the gauge has ' + (up ? 'fallen' : 'risen') + ' 10% from the sign and within ' + R.window + ' days of it.',
         'You get an email at the first sign of each new ' + w + ', not for later signs in the same ' + w + '.',
-        O ? 'Dips of ' + D.name + ' itself use the same rules the normal way up: levels go down, a new dip needs a close 8% above the lowest close, and they do not send an email.' : '',
+        O ? 'Dips of ' + D.name + ' itself use the same rules the normal way up: levels go down, and a new dip needs a close 8% above the lowest close. They send an email too.' : '',
         'A new ' + w + ' counts as separate once a day has closed ' + R.rearm_pct + '% ' + (up ? 'below the highest' : 'above the lowest') + ' close since the last sign.',
         '"' + (up ? 'Highest' : 'Lowest') + ' after" is the furthest close before the 10% ' + (up ? 'fall' : 'rise') + ', or within ' + R.window + ' days if there was none.',
         'The regime is BTC\'s, the same as on the coin pages. It does not change the sign.',
