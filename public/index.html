@@ -62,6 +62,7 @@ tr.here td{font-weight:700}
 .more{font:600 14px Inter,system-ui,sans-serif;align-self:flex-start;min-height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
 .more:focus-visible,summary:focus-visible{outline:2px solid var(--up);outline-offset:2px}
 details.card{display:block}
+#cut details{margin-top:8px}#cut summary{cursor:pointer;font-weight:600}#cut .scroll{margin-top:8px}
 details.card summary{cursor:pointer;font-weight:600}
 details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
 </style>
@@ -70,6 +71,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
 <div class="wrap">
 <h1>Dip Buy</h1>
 <p class="lede">Daily dips: read the market first, then buy in 3 parts. BTC and SOL have a buy plan. ETH and BNB are watch only. The market gauges show dips and spikes, never a buy sign.</p>
+<div id="cut"></div>
 <p class="pick">Coins</p>
 <div class="coins" id="coins" role="group" aria-label="Coin"></div>
 <p class="pick">Market gauges</p>
@@ -79,7 +81,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
 <script>
 (function () {
   'use strict';
-  var app = document.getElementById('app'), pick = document.getElementById('coins'), pickG = document.getElementById('gauges'), ALL, GAUGES, G = null, C = 'BTC', D, all = false;
+  var app = document.getElementById('app'), pick = document.getElementById('coins'), pickG = document.getElementById('gauges'), CUT, ALL, GAUGES, G = null, C = 'BTC', D, all = false;
   var NAME = { bull: 'Bull', mixed: 'Mixed', bear: 'Bear' }, TONE = { bull: 'up', mixed: 'mx', bear: 'dn' }, INK = { bull: 'var(--up)', mixed: 'var(--warn)', bear: 'var(--dn)' };
   var usd = function (v) { var dp = v < 1000 ? 2 : 0; return '$' + v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }); };
   var signed = function (v, dp) { var a = Math.abs(v).toFixed(dp); return (+a === 0 ? '' : v > 0 ? '+' : '−') + a + '%'; };
@@ -92,6 +94,19 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
   var item = function (ok, title, detail) { return '<li>' + yes(ok) + '<div>' + title + '<small>' + detail + '</small></div></li>'; };
   var tile = function (label, value, under, cls) { return '<div class="tile"><span>' + label + '</span><b class="' + (cls || '') + '">' + value + '</b><span>' + under + '</span></div>'; };
   var key = function (list) { return '<div class="key">' + list.map(function (k) { return '<span><i style="--k:' + k[1] + ';--o:' + (k[2] || 1) + '"></i>' + k[0] + '</span>'; }).join('') + '</div>'; };
+
+  // the cut signal, above every page: on while BTC's regime is bear. Its record sits behind a click
+  function cutSignal(S) {
+    var done = S.outs.filter(function (o) { return o.end; }), good = done.filter(function (o) { return o.move < 0; }).length, x = function (v) { return v.toFixed(2) + 'x'; }, pct = function (v) { return signed((v - 1) * 100, 0); };
+    var two = function (r, name) { return '<tr><td>' + name + '</td><td>' + x(r.hold) + '</td><td>' + signed(r.hold_fall, 0) + '</td><td>' + x(r.out) + '</td><td>' + signed(r.out_fall, 0) + '</td></tr>'; };
+    return '<section class="card now" style="--c:' + (S.on ? INK.bear : INK.bull) + '"><b>Cut signal: ' + (S.on ? 'on, BTC is in a bear market' : 'off, BTC is not in a bear market') + '</b>' +
+      '<p>' + (S.on ? 'On' : 'Off') + ' since the close of <strong>' + date(S.since) + '</strong>. BTC closed at ' + usd(S.close) + ' on ' + date(S.day) + '.' + (S.edge == null ? '' : ' The next close ' + (S.on ? 'turns it off at or above ' : 'turns it on under ') + '<strong>' + usd(S.edge) + '</strong>, ' + Math.abs((S.edge / S.close - 1) * 100).toFixed(0) + '% ' + (S.edge > S.close ? 'higher' : 'lower') + '.') + '</p>' +
+      '<details><summary>How well it worked</summary><p>Being out of BTC while the signal was on, against always holding. Since ' + S.from + ' it paid off in <strong>' + good + ' of ' + done.length + '</strong> finished cuts. Those were the long falls. The other ' + (done.length - good) + ' were false alarms, and BTC was higher when the signal turned off.</p>' +
+      '<div class="scroll"><table><thead><tr><th>Period</th><th>Held: growth</th><th>Worst fall</th><th>Out in bear: growth</th><th>Worst fall</th></tr></thead><tbody>' + two(S.all, 'Since ' + S.from) + two(S.recent, 'Since ' + S.recent.from) + '</tbody></table></div>' +
+      '<div class="scroll"><table id="cuts"><thead><tr><th>Turned on</th><th>Turned off</th><th>BTC in between</th><th>BTC at on</th><th>BTC at off</th></tr></thead><tbody>' + S.outs.slice().reverse().map(function (o) { return '<tr><td>' + date(o.start) + '</td><td>' + (o.end ? date(o.end) : 'still on') + '</td><td class="' + (o.move < 0 ? 'up' : 'dn') + '">' + signed(o.move, 1) + '</td><td>' + usd(o.close) + '</td><td>' + (o.end ? usd(o.end_close) : '–') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<div class="scroll"><table id="cutyears"><thead><tr><th>Year</th><th>Held</th><th>Out in bear</th></tr></thead><tbody>' + S.years.map(function (y) { return '<tr><td>' + y.year + '</td><td>' + pct(y.hold) + '</td><td>' + pct(y.out) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<p class="note">Bear means 0 or 1 of the 3 regime points on the BTC page, on daily closes. A green move is a fall you would have missed. Each switch costs 0.1%. The regime was chosen after looking at much of the same data, so expect worse in future. You get an email when the signal turns on and when it turns off. Not financial advice.</p></details></section>';
+  }
 
   // does this day's sign mean a buy? never for a watch-only coin, or in a bear market
   function buys(regime) { return !D.watch && regime !== 'bear'; }
@@ -195,7 +210,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
     var n = g.now, L = g.levels, up = g.up, w = word(g), sign = up ? '+' : '−', t = g.years[g.years.length - 1], pct = function (k) { return Math.round(100 * t.reached[k] / t.counted) + '%'; };
     return '<section class="card" id="' + id + '"><h2>The 3 ' + w + ' levels' + (g.pct ? ' of ' + g.name + ' itself' : '') + '</h2><p>Latest ' + w + ' sign: <strong>' + date(n.dip_day) + '</strong>, <strong class="' + TONE[n.dip_regime] + '">' + NAME[n.dip_regime].toLowerCase() + ' market</strong>' + (n.in_dip ? '.' : '. That ' + w + ' is over.') + (g.pct ? ' At the last close, ' + n.checks_met + ' of 3 dip checks met: lowest close in 7 days ' + met(n.k1) + ', RSI(7) under ' + g.rules.rsi + ' ' + met(n.k2) + ', close under the 20-day SMA ' + met(n.k3) + '.' + (n.in_dip ? ' The dip counts as over after a daily close at or above ' + val(g, n.over_at) + '.' : '') : '') + '</p><div class="scroll"><table><thead><tr><th>Level</th><th>Latest sign</th><th>Reached</th><th>Next sign, at ' + (up ? 'least' : 'most') + '</th></tr></thead><tbody>' +
       L.map(function (l) { return '<tr><td>' + l.level + (l.step_pct ? ', ' + sign + l.step_pct + '%' : ', at the close') + '</td><td>' + val(g, l.latest) + '</td><td>' + (l.reached ? short(l.reached) : 'not yet') + '</td><td>' + (l.next == null ? '–' : val(g, l.next)) + '</td></tr>'; }).join('') +
-      '</tbody></table></div><p class="note">The same steps as BTC\'s levels: the sign\'s close, then ' + L[1].step_pct + '% and ' + L[2].step_pct + '% ' + (up ? 'above it, because this gauge rises when crypto falls' : 'under it') + '. ' + (g.pct ? 'The same three checks as BTC\'s sign, the normal way up. This is about ' + g.name + ' falling, not a dip in crypto. It can overlap a spike, because each one lasts until an 8% move back. ' : '') + 'They show how ' + (up ? 'high the spike' : 'deep the dip') + ' is, not where to buy. Of past ' + w + 's, ' + pct(0) + ' reached level 2 and ' + pct(1) + ' reached level 3.</p></section>';
+      '</tbody></table></div><p class="note">The same steps as BTC\'s levels: the sign\'s close, then ' + L[1].step_pct + '% and ' + L[2].step_pct + '% ' + (up ? 'above it, because this gauge rises when crypto falls' : 'under it') + '. ' + (g.pct ? 'The same three checks as BTC\'s sign, the normal way up. This is about ' + g.name + ' falling, not a dip in crypto. It can overlap a spike, because each one lasts until an 8% move back. ' : '') + 'They show how ' + (up ? 'high the spike' : 'deep the dip') + ' is, not where to buy. Of past ' + w + 's, ' + pct(0) + ' reached level 2 and ' + pct(1) + ' reached level 3.</p>' + (g.study ? '<p id="falsealarms"><strong>Do not cut crypto on this alone.</strong> From 2023 to 23 Dec 2026, only ' + g.study.top10 + ' of ' + g.study.dips + ' first signs came at one of the year\'s 10 biggest dips. Cutting a third of your BTC at each level did ' + Math.abs(g.study.cut) + '% worse than holding on average since ' + g.rules.from + ', against ' + Math.abs(g.study.any) + '% worse from any day.</p>' : '') + '</section>';
   }
   function gaugeRow(D, x) {
     return '<tr class="' + (x.regime === 'bear' ? 'watch' : '') + '"><td>' + date(x.day) + '</td><td class="' + TONE[x.regime] + '">' + NAME[x.regime] + '</td>' + x.levels.map(function (v, k) { return '<td>' + (x.reached[k] ? val(D, v) : '–') + '</td>'; }).join('') + '<td>' + (x.worst === x.value ? 'none' : val(D, x.worst) + ' (' + signed(x.against, 1) + ')') + '</td><td>' + (x.bounced ? short(x.bounced) + ', ' + x.days + (x.days === 1 ? ' day' : ' days') : x.open ? 'not yet, until ' + short(x.until) : 'no') + '</td><td>' + move(x.btc, 1) + '</td></tr>';
@@ -296,7 +311,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
   var wide = 0;
   window.addEventListener('resize', function () { if (D && app.clientWidth !== wide) { wide = app.clientWidth; draw(); } });
   fetch('data.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function (j) { ALL = j.coins; GAUGES = j.gauges; choose(location.hash.slice(1).toUpperCase()); if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView(); } })
+    .then(function (j) { ALL = j.coins; GAUGES = j.gauges; CUT = j.cut; if (CUT) document.getElementById('cut').innerHTML = cutSignal(CUT); choose(location.hash.slice(1).toUpperCase()); if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView(); } })
     .catch(function (e) { app.textContent = 'The data could not be loaded (' + e.message + '). Reload the page, or press Refresh.'; });
 })();
 </script>

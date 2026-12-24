@@ -6,7 +6,7 @@ const assert = require('assert');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const PUB = path.join(__dirname, '../public');
 const file = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
-const { coins, gauges } = JSON.parse(file('data.json'));
+const { coins, gauges, cut } = JSON.parse(file('data.json'));
 
 (async () => {
   const errors = [], vc = new VirtualConsole();
@@ -20,6 +20,9 @@ const { coins, gauges } = JSON.parse(file('data.json'));
   assert.deepStrictEqual(errors, []);
   assert.deepStrictEqual([...doc.querySelectorAll('#coins button')].map((b) => b.dataset.id), ['BTC', 'SOL', 'ETH', 'BNB']);
   assert(!$('#cfresh').hidden, 'freshness strip');
+  const sig = $('#cut').textContent;
+  assert(sig.startsWith('Cut signal: ' + (coins.BTC.now.regime === 'bear' ? 'on' : 'off')) && !/NaN|undefined|null|Infinity|Invalid Date/.test(sig), 'the cut signal follows the BTC regime');
+  assert.strictEqual(doc.querySelectorAll('#cuts tbody tr').length, cut.outs.length, 'every cut is listed');
   for (const [coin, D] of Object.entries(coins)) {
     $(`#coins [data-id=${coin}]`).click();
     const text = doc.querySelector('.wrap').textContent;
@@ -61,7 +64,7 @@ const { coins, gauges } = JSON.parse(file('data.json'));
     if (D.dip) {
       const O = D.dip, cells = [...doc.querySelectorAll('#diplevels tbody tr')].map((r) => r.children[1].textContent);
       assert.deepStrictEqual(cells, O.levels.map((l) => l.latest.toFixed(2) + '%'), D.name + ': 3 levels of its own dip');
-      assert(O.levels.every((l, k) => !k || l.latest < O.levels[k - 1].latest) && /not a dip in crypto/.test($('#diplevels').textContent), D.name + ': its own dip goes down');
+      assert(O.levels.every((l, k) => !k || l.latest < O.levels[k - 1].latest) && /not a dip in crypto/.test($('#diplevels').textContent) && $('#falsealarms'), D.name + ': its own dip goes down');
       $('#ownmore').click();
       assert.strictEqual(doc.querySelectorAll('#ownrows tr').length, O.dips.length, D.name + ': every dip of its own');
       assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, D.name + ': the two lists are separate');
