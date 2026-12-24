@@ -34,11 +34,12 @@ assert.deepStrictEqual(first, { list: [], state: { day: '2030-01-31', gauges: { 
 assert.deepStrictEqual(alerts(two, first.state, G).list, [], 'no gauge dip is sent twice');
 const late = alerts(two, { day: '2030-01-31', gauges: { TOTAL: '2030-01-10', USDTD: '2030-01-19' } }, G).list;
 assert.strictEqual(late.length, 1);
-assert.strictEqual(late[0].title, 'Crypto dip sign, not a buy: TOTAL, USDT.D, 20 Jan 2030');
-assert(late[0].body.includes('$2.00T') && late[0].body.includes('10.00%') && late[0].body.includes('It rises when crypto dips') && late[0].body.endsWith('#total'));
+assert.strictEqual(late[0].title, 'Crypto dip sign, not a buy: TOTAL dip, USDT.D spike, 20 Jan 2030');
+assert(late[0].body.includes('$2.00T') && late[0].body.includes('10.00%') && late[0].body.includes('It moves opposite to BTC') && late[0].body.endsWith('#total'));
+assert(!/USDT\.D\*\*[^\n]*new dip/.test(late[0].body), 'USDT.D is never called a dip');
 assert(!/BUY SIGN|\| Buy/.test(late[0].body), 'a gauge email must not read as a buy');
 const both = alerts(two, { day: '2030-01-19', gauges: { TOTAL: '2030-01-19', USDTD: '2030-01-19' } }, G).list;
-assert(both.length === 1 && both[0].title === 'BUY SIGN: BTC (watch only: ETH), 20 Jan 2030 + market gauges: TOTAL, USDT.D' && both[0].body.includes('### Market gauges'), 'coins and gauges share one email');
+assert(both.length === 1 && both[0].title === 'BUY SIGN: BTC (watch only: ETH), 20 Jan 2030 + market gauges: TOTAL dip, USDT.D spike' && both[0].body.includes('### Market gauges'), 'coins and gauges share one email');
 
 // real data, one day at a time and with days missed: each dip exactly once, a buy only with a plan and outside bear
 const { coins, gauges } = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/data.json'), 'utf8'));
