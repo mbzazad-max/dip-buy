@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Dip Buy build: reads BTC, SOL, ETH and BNB candles and the market gauges from Market-Data, runs the dip rules
-   (reference/engine.js for coins, reference/gauges.js for gauges) and writes public/data.json + public/freshness.json.
+   (reference/engine.js for coins, reference/regime.js for the cut signal, reference/gauges.js for gauges) and writes public/data.json + public/freshness.json.
    Usage: node build/build.js <market-data dir> [--force] [--now=<unix s>] [--out=<dir>]
    - Days: Binance BTCUSDT 1D, with Coinbase BTCUSD 1D before Binance starts (17 Aug 2017). Closed days only.
    - The other coins start at their first Binance day. All read the regime from BTC. ETH and BNB also use BTC's buy sign.
@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { gauge } = require('../reference/gauges');
+const { cut } = require('../reference/regime');
 
 const ROOT = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
@@ -35,11 +36,12 @@ const COINS = [
     watch: "Buying BNB on BTC's sign gained 124% of one full amount in the 2024 to 2026 test (22 trades), but random days gained 83%. Much of it was BNB rising anyway." }
 ];
 // market gauges: a dip sign only, never a buy. up: rises when crypto dips. parts: added together. from: the first year whose signs have the 230 days of history they need.
+// dip_study: how the gauge's own dips did as a signal to cut crypto, fixed results to 23 Dec 2026 (claude/Stablecoin Dips As A Crypto Cut Signal Study.md).
 const GAUGES = [
   { id: 'TOTAL', name: 'TOTAL', what: 'the whole crypto market cap', parts: ['TOTAL'], from: 2018 },
   { id: 'TOTAL2ES', name: 'TOTAL2ES', what: 'the crypto market cap without BTC and stablecoins', parts: ['TOTAL2ES'], from: 2018 },
-  { id: 'USDTD', name: 'USDT.D', what: "Tether's share of the crypto market cap", up: true, parts: ['USDT.D'], from: 2018 },
-  { id: 'USDTUSDC', name: 'USDT.D + USDC.D', what: "Tether's and USDC's share of the crypto market cap", up: true, parts: ['USDT.D', 'USDC.D'], from: 2020 }
+  { id: 'USDTD', name: 'USDT.D', what: "Tether's share of the crypto market cap", up: true, parts: ['USDT.D'], from: 2018, dip_study: { dips: 40, top10: 18, cut: -5.2, any: -5.1 } },
+  { id: 'USDTUSDC', name: 'USDT.D + USDC.D', what: "Tether's and USDC's share of the crypto market cap", up: true, parts: ['USDT.D', 'USDC.D'], from: 2020, dip_study: { dips: 37, top10: 19, cut: -7.5, any: -6.7 } }
 ];
 const TV = [...new Set(GAUGES.flatMap((g) => g.parts))];
 const INPUTS = [{ id: 'tv/COINBASE_BTCUSD/1D', tf: '1D', period_s: DAY, frozen: true }].concat(...COINS.map(({ coin }) => [
@@ -83,12 +85,12 @@ function readGauges(DIP, btc, rowsOf) {
   };
   // parts are added on the days (or hours) that all of them have
   const add = (lists) => { const [first, ...rest] = lists.map((l) => new Map(l.map((r) => [r.t, r.close]))); return [...first].filter(([t]) => rest.every((m) => m.has(t))).map(([t, x]) => ({ t, close: rest.reduce((a, m) => a + m.get(t), x) })); };
-  for (const { id, name, what, up, parts, from } of GAUGES) {
+  for (const { id, name, what, up, parts, from, dip_study } of GAUGES) {
     // a day BTC has not closed yet cannot be read for its regime
     const rows = add(parts.map(days)).filter((r) => regimes.has(r.t) || r.t < btc[btc.length - 1].t), opts = { from, btc: btcClose, regimes, tools: DIP };
     const g = gauge(rows, { ...opts, up });
     // a stablecoin gauge has two readings: its spike (above) and its own dip, by the same rules the normal way up
-    if (up) { const { chart, ...own } = gauge(rows, opts); g.dip = { ...own, signs: chart.filter((p) => p.sign).map((p) => p.day) }; }
+    if (up) { const { chart, ...own } = gauge(rows, opts); g.dip = { ...own, study: dip_study, signs: chart.filter((p) => p.sign).map((p) => p.day) }; }
     const hourly = add(parts.map((sym) => rowsOf(`tv/CRYPTOCAP_${sym}/1H`))), last = hourly[hourly.length - 1];
     gauges[id] = { name, what, ...g, now: { ...g.now, value_now: last.close, value_t: last.t + H } };
   }
@@ -113,6 +115,7 @@ function main() {
       now: { ...E.now(h, [])[0], price_now: last.close, price_t: last.t + H }, levels: E.levels(h, []), dips: E.dips(h, []), years, chart: E.chart(h, []),
       buy_average: quiet.reduce((a, y) => a + y.buys, 0) / quiet.length };
   }
+  const signal = cut(btc, DIP.regimes(btc), 2018);
   if (new Set(Object.values(coins).map((c) => c.now.day)).size > 1) throw new Error('The coins do not end on the same day');
 
   // a gauge problem must not hold back the coins and their alerts: the gauges keep their last good reading
@@ -123,8 +126,8 @@ function main() {
     console.log(`::warning::${e.message}. The market gauges keep their last good reading.`); gauges = old.gauges;
   }
 
-  const rules = fs.readFileSync(path.join(ROOT, 'reference/engine.js')) + fs.readFileSync(path.join(ROOT, 'reference/gauges.js')) + fs.readFileSync(__filename);
-  const sig = crypto.createHash('sha1').update(rules + JSON.stringify({ coins, gauges })).digest('hex');
+  const rules = fs.readFileSync(path.join(ROOT, 'reference/engine.js')) + fs.readFileSync(path.join(ROOT, 'reference/gauges.js')) + fs.readFileSync(path.join(ROOT, 'reference/regime.js')) + fs.readFileSync(__filename);
+  const sig = crypto.createHash('sha1').update(rules + JSON.stringify({ coins, cut: signal, gauges })).digest('hex');
   if (!args.includes('--force') && old && old.sig === sig) { console.log('No input changed. Nothing to do.'); return; }
 
   const series = INPUTS.map((inp, i) => {
@@ -135,9 +138,10 @@ function main() {
   });
   const checks = INPUTS.map((inp, i) => ({ name: inp.name, age_h: series[i].last_close == null ? null : +((NOW - series[i].last_close) / H).toFixed(2), limit_h: inp.limit_h })).filter((c) => c.name);
   fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ sig, generated: NOW, coins, gauges }));
+  fs.writeFileSync(file, JSON.stringify({ sig, generated: NOW, coins, cut: signal, gauges }));
   fs.writeFileSync(path.join(OUT, 'freshness.json'), JSON.stringify({ generated: new Date(NOW * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' UTC', checked_at: NOW, checks, series }, null, 1));
   for (const [k, { now, dips }] of Object.entries(coins)) console.log(`Built ${k}: ${now.day} close ${now.close}, ${now.regime} (${now.points} of 3), sign ${now.sign ? 'yes' : 'no'}, ${dips.length} dips.`);
+  console.log(`Built the cut signal: ${signal.on ? 'on' : 'off'} since ${signal.since}.`);
   for (const g of Object.values(gauges)) console.log(`Built ${g.name}: ${g.now.day} ${g.now.value}, sign ${g.now.sign ? 'yes' : 'no'} (${g.now.checks_met} of 3), ${g.dips.length} dips.` + (g.dip ? ` Its own dip: sign ${g.dip.now.sign ? 'yes' : 'no'} (${g.dip.now.checks_met} of 3), ${g.dip.dips.length} dips.` : ''));
 }
 

@@ -5,9 +5,10 @@
    - Later signs in the same dip send nothing, except the first that counts as a buy after the market leaves bear.
    - Market gauges (owner, 24 Dec 2026): the first sign of each new dip, never a buy. The stablecoin gauges send two kinds:
      a spike (crypto is in a dip) and a dip of their own (g.dip, the gauge itself is falling).
+   - The cut signal (owner, 24 Dec 2026): its own email when BTC's regime turns bear and when it leaves bear.
    - State (history/alerts.json): the last day checked, and one per gauge, because gauges can arrive later than coins. Every day after it is checked, so a late build still reports its signs.
    The workflow opens a GitHub issue per email (build/send_alerts.sh) and GitHub emails it to the owner.
-   --test: the newest day with a gauge dip sign, marked as a test. Reads and writes no state. */
+   --test: the newest change of the cut signal, marked as a test. Reads and writes no state. */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -51,7 +52,7 @@ function gaugeSection(found, gauges) {
   const standing = Object.values(gauges).map((g) => `| ${g.name} | ${amount(g, g.now.value)} on ${date(ms(g.now.day))} | ${now(g.now, word(g))}${g.dip ? '. Its own dip: ' + now(g.dip.now, 'dip').toLowerCase() : ''} |`);
   const crypto = found.some((s) => !s.own), own = found.some((s) => s.own);
   return `### Market gauges: ${[crypto && 'crypto is in a dip', own && 'stablecoin share is in a dip'].filter(Boolean).join(', ')}, not a buy sign\n\n` + found.map((s) => { const g = gauges[s.id];
-    return `- **${s.name}** closed at **${amount(g, s.value)}** on ${date(ms(s.day))} (${sydney(ms(s.day) + DAY)} Sydney), a new ${word(s)} sign. ${s.own ? `This is ${s.name} itself falling, not a dip in crypto.` : s.up ? 'It moves opposite to BTC, so this high means crypto is in a dip.' : 'It falls with crypto, so this low means crypto is in a dip.'} The 3 ${word(s)} levels: ${s.levels.map((v) => amount(g, v)).join(', ')}.`; }).join('\n') +
+    return `- **${s.name}** closed at **${amount(g, s.value)}** on ${date(ms(s.day))} (${sydney(ms(s.day) + DAY)} Sydney), a new ${word(s)} sign. ${s.own ? `This is ${s.name} itself falling, not a dip in crypto. It has not been a reliable time to cut crypto on its own.` : s.up ? 'It moves opposite to BTC, so this high means crypto is in a dip.' : 'It falls with crypto, so this low means crypto is in a dip.'} The 3 ${word(s)} levels: ${s.levels.map((v) => amount(g, v)).join(', ')}.`; }).join('\n') +
     `\n\nBTC's market regime was ${found[found.length - 1].regime}. These signs do not tell you the move is over.\n\n| Gauge | Last close | Now |\n|---|---|---|\n${standing.join('\n')}`;
 }
 
@@ -81,13 +82,29 @@ function email(signs, coins, dips = [], gauges = {}) {
   return { title, body: foot(body, signs.find((s) => s.buy === !!buys.length).coin) };
 }
 
+/* BTC turned bear, or left it. S: the cut signal from reference/regime.js */
+function cutEmail(f, S) {
+  const done = S.outs.filter((o) => o.end), good = done.filter((o) => o.move < 0).length, out = S.outs.find((o) => o.end === f.day);
+  const when = `on ${date(ms(f.day))} (${sydney(ms(f.day) + DAY)} Sydney)`;
+  return { title: `CUT SIGNAL ${f.on ? 'ON: BTC turned bear' : `OFF: BTC left bear, now ${f.regime}`}, ${date(ms(f.day))}`,
+    body: `### ${f.on ? 'Cut signal on: BTC is in a bear market' : 'Cut signal off: BTC is no longer in a bear market'}\n\nBTC closed at **${usd(f.close)}** ${when}, and its market regime ${f.on ? 'turned bear' : `went from bear to ${f.regime}`}.` +
+      (out ? ` The signal had been on since ${date(ms(out.start))}, at ${usd(out.close)}. BTC moved ${out.move > 0 ? '+' : ''}${pc(out.move)} in between.` : '') +
+      `\n\nSince ${S.from}, being out of BTC while the signal was on paid off in ${good} of ${done.length} finished cuts. Those were the long falls, and the rest were false alarms. Since ${S.recent.from} BTC's worst fall was ${pc(-S.recent.out_fall)} this way, against ${pc(-S.recent.hold_fall)} when always held.` +
+      `\n\nThese are rules tested on past prices, not advice. Prices may have moved since the close.\n${SITE}` };
+}
+
 /* st: { day, gauges: { id: day } } or null on the first run, which only records the day */
-function alerts(coins, st, gauges = {}) {
+function alerts(coins, st, gauges = {}, signal = null) {
   const last = coins.BTC.now.day, signs = st ? find(coins, st.day) : [], seen = (st && st.gauges) || {}, dips = findGauges(gauges, seen);
   const days = { ...seen }; for (const [id, g] of Object.entries(gauges)) if (!(days[id] > g.now.day)) days[id] = g.now.day;
-  return { list: signs.length || dips.length ? [email(signs, coins, dips, gauges)] : [], state: { day: st && st.day > last ? st.day : last, gauges: days } };
+  const cuts = st && signal ? signal.flips.filter((f) => f.day > st.day).map((f) => cutEmail(f, signal)) : [];
+  return { list: cuts.concat(signs.length || dips.length ? [email(signs, coins, dips, gauges)] : []), state: { day: st && st.day > last ? st.day : last, gauges: days } };
 }
-function sample(coins, gauges = {}) {
+function sample(coins, gauges = {}, signal = null) {
+  if (signal) {
+    const f = signal.flips[signal.flips.length - 1], e = cutEmail(f, signal);
+    return { title: 'TEST: ' + e.title, body: `**This is a test of the cut signal alert.** It repeats the change of ${date(ms(f.day))}, so nothing new has happened.\n\n${e.body}` };
+  }
   const zero = Object.fromEntries(Object.keys(gauges).map((id) => [id, '0'])), latest = findGauges(gauges, zero).pop();
   if (latest) {
     const e = email([], coins, findGauges(gauges, zero).filter((s) => s.day === latest.day), gauges);
@@ -101,12 +118,12 @@ module.exports = { alerts, find, findGauges, email, sample };
 
 if (require.main === module) {
   const root = path.resolve(__dirname, '..'), file = path.join(root, 'history/alerts.json');
-  const { coins, gauges } = JSON.parse(fs.readFileSync(path.join(root, 'public/data.json'), 'utf8'));
-  if (process.argv.includes('--test')) { fs.writeFileSync(process.argv[2], JSON.stringify([sample(coins, gauges)])); return; }
+  const { coins, gauges, cut } = JSON.parse(fs.readFileSync(path.join(root, 'public/data.json'), 'utf8'));
+  if (process.argv.includes('--test')) { fs.writeFileSync(process.argv[2], JSON.stringify([sample(coins, gauges, cut)])); return; }
   // a file that does not parse stops here rather than losing the state
-  const { list, state } = alerts(coins, fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null, gauges);
+  const { list, state } = alerts(coins, fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null, gauges, cut);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(state) + '\n');
   fs.writeFileSync(process.argv[2], JSON.stringify(list));
-  console.log(`Alerts: ${list.length ? list[0].title : 'none'}. Checked to ${state.day}.`);
+  console.log(`Alerts: ${list.length ? list.map((x) => x.title).join(' | ') : 'none'}. Checked to ${state.day}.`);
 }

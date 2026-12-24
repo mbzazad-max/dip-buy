@@ -50,6 +50,14 @@ assert(!/crypto is in a dip|spike sign\. /.test(fell.list[0].body.split('| Gauge
 assert.deepStrictEqual(alerts(two, fell.state, { USDTD: own }).list, [], 'no own dip is sent twice');
 assert(mix.length === 1 && mix[0].title === 'Market gauge signs, not a buy: TOTAL dip, USDT.D dip, 20 Jan 2030 to 22 Jan 2030', 'both kinds share one email');
 
+// the cut signal: one email per change, on its own, and never twice
+const S = { from: 2018, flips: [{ day: '2030-01-10', on: true, close: 100, regime: 'bear' }, { day: '2030-01-30', on: false, close: 80, regime: 'mixed' }], outs: [{ start: '2030-01-10', close: 100, end: '2030-01-30', end_close: 80, move: -20 }], recent: { from: 2023, hold_fall: -65.4, out_fall: -37.3 } };
+const cuts = (day) => alerts(two, { day, gauges: {} }, {}, S).list.map((x) => x.title).filter((t) => /^CUT/.test(t));
+assert.deepStrictEqual(cuts('2030-01-09'), ['CUT SIGNAL ON: BTC turned bear, 10 Jan 2030', 'CUT SIGNAL OFF: BTC left bear, now mixed, 30 Jan 2030']);
+assert.deepStrictEqual([cuts('2030-01-10').length, cuts('2030-01-30').length], [1, 0], 'no change is sent twice');
+assert.deepStrictEqual(alerts(two, null, {}, S).list, [], 'the first run sends nothing');
+assert(alerts(two, { day: '2030-01-29' }, {}, S).list[0].body.includes('moved -20% in between') && !/buy sign/i.test(alerts(two, { day: '2030-01-29' }, {}, S).list[0].body), 'the off email says what BTC did, and is not a buy sign');
+
 // real data, one day at a time and with days missed: each dip exactly once, a buy only with a plan and outside bear
 const { coins, gauges } = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/data.json'), 'utf8'));
 const days = coins.BTC.chart.map((p) => p.day), sent = [];

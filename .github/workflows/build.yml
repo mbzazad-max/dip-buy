@@ -70,6 +70,8 @@ jobs:
         run: |
           npm install --silent --no-save jsdom@25.0.1 >/dev/null 2>&1
           node tests/render.js
+      - name: The cut signal must follow BTC's regime
+        run: node tests/regime.js
       - name: The gauge dip signs must follow their rules
         run: node tests/gauges.js md
       - name: The alerts must follow their rules

@@ -10,6 +10,9 @@ Daily dip plan for BTC and SOL, with ETH and BNB as watch only, and dip signs fo
 
 Results are past prices before fees, with rules chosen on much of the same data. Not financial advice.
 
+### Cut signal (`reference/regime.js`)
+On while BTC's regime is bear, from the close that turns it bear to the close that takes it back to 2 or 3 points. Shown above every page with its record against always holding, 0.1% per switch, and emailed on every change. The stablecoin gauges' own dips were tested for this and did no better than any day, so their pages say not to cut on them alone (`dip_study` in `GAUGES`, fixed results to 23 Dec 2026).
+
 ### Per coin (`COINS` in `build/build.js`)
 | Coin | Regime and sign from | Buys | Target | Time limit | On the page |
 |---|---|---|---|---|---|
@@ -35,6 +38,7 @@ Gauges: `tv/CRYPTOCAP_<gauge>/1D` (history), later days from closed 4H candles (
 
 - `node build/build.js <market-data dir> [--force]` writes `public/data.json` and `public/freshness.json`. It skips when no input changed, and a failure keeps the last good data.
 - `node tests/render.js` (needs jsdom) must pass before a deploy.
+- `node tests/regime.js` checks the cut signal's changes, record and next edge.
 - `node tests/gauges.js [market-data dir]` checks the gauge rules in both directions, and that BTC's own closes give exactly the BTC page's dips, checks, next sign and levels.
 - `node tests/parity.js <candles.csv> <data.json>` compares BTC in a build with the rules run on another copy of the candles.
 - `node tests/study.js <market-data dir>` checks every coin's totals to 22 Dec 2026 against the study that picked the rules.
@@ -44,6 +48,7 @@ Gauges: `tv/CRYPTOCAP_<gauge>/1D` (history), later days from closed 4H candles (
 - BTC and SOL in a bull or mixed market: "BUY SIGN" with the three buy prices. ETH, BNB and any coin in a bear market: "Watch only, not a buy".
 - Later signs in the same dip send nothing, except the first one that counts as a buy after the market leaves bear.
 - Market gauges: the first sign of each new dip on any of the four, in the same email as the coins when both are new. It reads "Crypto dip sign, not a buy". The stablecoin gauges email on a spike and on their own dip ("Stablecoin dip sign, not a buy").
+- Cut signal: its own email, "CUT SIGNAL ON" or "CUT SIGNAL OFF", on each change.
 - `history/alerts.json` holds the last day checked, for the coins and for each gauge (gauges can arrive later). Every day after it is checked, so a late build still reports its signs. No file: the next build only records the day.
 - `node tests/alerts.js` checks the rules. Run the workflow with `test_email` for a test email.
 
