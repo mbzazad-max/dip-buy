@@ -5,10 +5,11 @@
    - Later signs in the same dip send nothing, except the first that counts as a buy after the market leaves bear.
    - Market gauges (owner, 24 Dec 2026): the first sign of each new dip, never a buy. The stablecoin gauges send two kinds:
      a spike (crypto is in a dip) and a dip of their own (g.dip, the gauge itself is falling).
+   - Spikes of ETH and BNB (owner, 28 Dec 2026): the first sign of each new spike on a coin's own closes, never a sell signal.
    - The cut signal (owner, 24 Dec 2026): its own email when BTC's regime turns bear and when it leaves bear.
    - State (history/alerts.json): the last day checked, and one per gauge, because gauges can arrive later than coins. Every day after it is checked, so a late build still reports its signs.
    The workflow opens a GitHub issue per email (build/send_alerts.sh) and GitHub emails it to the owner.
-   --test: the newest change of the cut signal, marked as a test. Reads and writes no state. */
+   --test: the newest coin spike, marked as a test. Reads and writes no state. */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -36,6 +37,12 @@ function find(coins, since) {
     }
   }
   return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
+/* New spikes after `since`, on coins that show them: [{ coin, day, close, regime, levels }] */
+function findSpikes(coins, since) {
+  return Object.entries(coins).flatMap(([coin, D]) => (D.spike ? D.spike.dips : []).filter((x) => x.day > since).map((x) => ({ coin, day: x.day, close: x.value, regime: x.regime, levels: x.levels })))
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 
 const amount = (g, v) => (g.up ? v.toFixed(2) + '%' : v >= 1e12 ? '$' + (v / 1e12).toFixed(2) + 'T' : '$' + (v / 1e9).toFixed(1) + 'B');
@@ -69,16 +76,23 @@ function buySection(s, R) {
 function watchSection(s, D) {
   return `### ${s.coin}: watch only, not a buy\n\n${s.coin} closed at **${usd(s.close)}** on ${date(ms(s.day))} (${sydney(ms(s.day) + DAY)} Sydney)` +
     `${D.sign_from === s.coin ? '' : `, and ${D.sign_from} gave the dip sign`}. The market regime is ${s.regime}. ` +
-    (D.watch || 'The plan does not buy in a bear market.');
+    (D.watch ? `The 3 dip levels: ${D.rules.steps_pct.map((x) => usd(s.close * (1 - x / 100))).join(', ')}. ${D.watch}` : 'The plan does not buy in a bear market.');
+}
+function spikeSection(s, S) {
+  const t = S.years[S.years.length - 1], share = (y) => pc(Math.round(100 * y.bounced / y.counted));
+  return `### ${s.coin}: spike sign, not a sell signal\n\n${s.coin} closed at **${usd(s.close)}** on ${date(ms(s.day))} (${sydney(ms(s.day) + DAY)} Sydney), its highest close in at least 7 days. The market regime is ${s.regime}. ` +
+    `The 3 spike levels: ${s.levels.map(usd).join(', ')}. Past spikes fell ${S.rules.bounce_pct}% within ${S.rules.window} days ${share(t)} of the time, against ${share(S.any)} from any day, so this does not say the move is over.`;
 }
 const foot = (body, id) => `${body}\n\nThese are rules tested on past prices, not advice. Prices may have moved since the close.\n${SITE}#${id.toLowerCase()}`;
-function email(signs, coins, dips = [], gauges = {}) {
+function email(signs, coins, dips = [], gauges = {}, spikes = []) {
   const names = (list) => [...new Set(list.map((s) => s.coin))].join(', '), buys = signs.filter((s) => s.buy), watch = signs.filter((s) => !s.buy);
-  const days = [...new Set(signs.concat(dips).map((s) => s.day))].sort(), when = days.length > 1 ? `${date(ms(days[0]))} to ${date(ms(days[days.length - 1]))}` : date(ms(days[0]));
+  const days = [...new Set(signs.concat(dips, spikes).map((s) => s.day))].sort(), when = days.length > 1 ? `${date(ms(days[0]))} to ${date(ms(days[days.length - 1]))}` : date(ms(days[0]));
   const names2 = [...new Set(dips.map((s) => `${s.name} ${s.up ? 'spike' : 'dip'}`))].join(', ');
+  const up = spikes.map((s) => spikeSection(s, coins[s.coin].spike));
+  if (!signs.length && spikes.length) return { title: `Spike sign, not a sell signal: ${names(spikes)}, ${when}` + (dips.length ? ` + market gauges: ${names2}` : ''), body: foot(up.concat(dips.length ? gaugeSection(dips, gauges) : []).join('\n\n'), spikes[0].coin) };
   if (!signs.length) return { title: `${dips.every((s) => s.own) ? 'Stablecoin dip sign' : dips.some((s) => s.own) ? 'Market gauge signs' : 'Crypto dip sign'}, not a buy: ${names2}, ${when}`, body: foot(gaugeSection(dips, gauges), dips[0].id) };
-  const title = (buys.length ? `BUY SIGN: ${names(buys)}${watch.length ? ` (watch only: ${names(watch)})` : ''}, ${when}` : `Watch only, not a buy: dip sign on ${names(watch)}, ${when}`) + (dips.length ? ` + market gauges: ${names2}` : '');
-  const body = buys.concat(watch).map((s) => (s.buy ? buySection(s, coins[s.coin].rules) : watchSection(s, coins[s.coin]))).concat(dips.length ? gaugeSection(dips, gauges) : []).join('\n\n');
+  const title = (buys.length ? `BUY SIGN: ${names(buys)}${watch.length ? ` (watch only: ${names(watch)})` : ''}, ${when}` : `Watch only, not a buy: dip sign on ${names(watch)}, ${when}`) + (spikes.length ? ` + spike: ${names(spikes)}` : '') + (dips.length ? ` + market gauges: ${names2}` : '');
+  const body = buys.concat(watch).map((s) => (s.buy ? buySection(s, coins[s.coin].rules) : watchSection(s, coins[s.coin]))).concat(up, dips.length ? gaugeSection(dips, gauges) : []).join('\n\n');
   return { title, body: foot(body, signs.find((s) => s.buy === !!buys.length).coin) };
 }
 
@@ -95,12 +109,17 @@ function cutEmail(f, S) {
 
 /* st: { day, gauges: { id: day } } or null on the first run, which only records the day */
 function alerts(coins, st, gauges = {}, signal = null) {
-  const last = coins.BTC.now.day, signs = st ? find(coins, st.day) : [], seen = (st && st.gauges) || {}, dips = findGauges(gauges, seen);
+  const last = coins.BTC.now.day, signs = st ? find(coins, st.day) : [], spikes = st ? findSpikes(coins, st.day) : [], seen = (st && st.gauges) || {}, dips = findGauges(gauges, seen);
   const days = { ...seen }; for (const [id, g] of Object.entries(gauges)) if (!(days[id] > g.now.day)) days[id] = g.now.day;
   const cuts = st && signal ? signal.flips.filter((f) => f.day > st.day).map((f) => cutEmail(f, signal)) : [];
-  return { list: cuts.concat(signs.length || dips.length ? [email(signs, coins, dips, gauges)] : []), state: { day: st && st.day > last ? st.day : last, gauges: days } };
+  return { list: cuts.concat(signs.length || dips.length || spikes.length ? [email(signs, coins, dips, gauges, spikes)] : []), state: { day: st && st.day > last ? st.day : last, gauges: days } };
 }
 function sample(coins, gauges = {}, signal = null) {
+  const spike = findSpikes(coins, '').pop();
+  if (spike) {
+    const e = email([], coins, [], {}, findSpikes(coins, '').filter((s) => s.day === spike.day));
+    return { title: 'TEST: ' + e.title, body: `**This is a test of the spike alert.** It repeats the signs of ${date(ms(spike.day))}, so nothing new has happened.\n\n${e.body}` };
+  }
   if (signal) {
     const f = signal.flips[signal.flips.length - 1], e = cutEmail(f, signal);
     return { title: 'TEST: ' + e.title, body: `**This is a test of the cut signal alert.** It repeats the change of ${date(ms(f.day))}, so nothing new has happened.\n\n${e.body}` };
@@ -114,7 +133,7 @@ function sample(coins, gauges = {}, signal = null) {
   return { title: 'TEST: ' + e.title, body: `**This is a test of the Dip Buy alert.** It repeats the signs of ${date(ms(pick.day))}, so nothing new has happened.\n\n${e.body}` };
 }
 
-module.exports = { alerts, find, findGauges, email, sample };
+module.exports = { alerts, find, findGauges, findSpikes, email, sample };
 
 if (require.main === module) {
   const root = path.resolve(__dirname, '..'), file = path.join(root, 'history/alerts.json');
