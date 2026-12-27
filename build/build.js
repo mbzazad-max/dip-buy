@@ -1,13 +1,15 @@
 #!/usr/bin/env node
-/* Dip Buy build: reads BTC, SOL, ETH and BNB candles and the market gauges from Market-Data, runs the dip rules
+/* Dip Buy build: reads BTC, SOL, ETH and BNB candles, the S&P 500 and the market gauges from Market-Data, runs the dip rules
    (reference/engine.js for coins, reference/regime.js for the cut signal, reference/gauges.js for gauges) and writes public/data.json + public/freshness.json.
-   Usage: node build/build.js <market-data dir> [--force] [--now=<unix s>] [--out=<dir>]
+   Usage: node build/build.js <market-data dir> [--stocks=<stock-data dir>] [--force] [--now=<unix s>] [--out=<dir>]
    - Days: Binance BTCUSDT 1D, with Coinbase BTCUSD 1D before Binance starts (17 Aug 2017). Closed days only.
    - The other coins start at their first Binance day. All read the regime from BTC. ETH and BNB also use BTC's buy sign.
    - "Price now" is the close of the newest closed 1H candle. It never changes the regime, the sign or the results.
    - Gauges: TradingView 1D history, then days made from closed 4H candles (a day is complete once its 20:00 UTC candle closed).
      They come from the owner's PC and can lag, so each gauge has its own last day and may be behind the coins.
      If they cannot be read, they keep their last good reading and the coins still update.
+   - S&P 500: Market-Data tv/SP_SPX from Dec 2010, with stock-data's older days before it. Trading days only, and it can lag like the gauges.
+     Its own regime and sign; if it cannot be read it keeps its last good reading.
    - If a coin input fails the build stops before writing, so the last good data stays. */
 'use strict';
 const fs = require('fs');
@@ -21,6 +23,7 @@ const args = process.argv.slice(2);
 const opt = (k) => { const a = args.find((x) => x.startsWith(`--${k}=`)); return a && a.slice(k.length + 3); };
 const MD = path.resolve(args.find((a) => !a.startsWith('--')) || 'md');
 const OUT = path.resolve(opt('out') || path.join(ROOT, 'public'));
+const STOCKDATA = path.resolve(opt('stocks') || 'stock-data');
 const NOW = +(opt('now') || Math.floor(Date.now() / 1000));
 const H = 3600, DAY = 24 * H;
 const START = Date.UTC(2016, 0, 1) / 1000; // the plan starts in 2018; two earlier years fill the 200-day average (older Coinbase days have gaps)
@@ -35,6 +38,12 @@ const COINS = [
   { coin: 'BNB', market: 'BTC', rules: { marketSign: true, TARGET: 0.15, MAX_DAYS: 180 }, typical: [2019, 2020, 2021, 2023, 2024, 2025], since: '2026-12-23',
     watch: "Buying BNB on BTC's sign gained 124% of one full amount in the 2024 to 2026 test (22 trades), but random days gained 83%. Much of it was BNB rising anyway." }
 ];
+// stock indexes: the same plan on trading days, with their own regime and sign. BTC's steps and target are cut to the S&P 500's daily moves, which are
+// about a third of BTC's (8, 16 and 10% become 3, 6 and 4%). Nothing else was tuned. study: fixed results to 24 Dec 2026 (claude/Dip Buy SP500 Study.md).
+const STOCKS = [
+  { id: 'SPX', name: 'S&P 500', feed: 'SP_SPX', old: 'SP_DLY_SPX', rules: { sessions: true, FROM: 2006, STEPS: [0, 0.03, 0.06], TARGET: 0.04 }, typical: [2006, 2007, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2021, 2023, 2024, 2025],
+    study: 'BTC\'s three checks, unchanged. On the S&P 500 their edge is small: the buys beat 69% of random-day buys in the same kind of market up to 2018, and 79% since. Bought one day late, that edge was gone. Much of the gain is the index rising over time.' }
+];
 // market gauges: a dip sign only, never a buy. up: rises when crypto dips. parts: added together. from: the first year whose signs have the 230 days of history they need.
 // dip_study: how the gauge's own dips did as a signal to cut crypto, fixed results to 23 Dec 2026 (claude/Stablecoin Dips As A Crypto Cut Signal Study.md).
 const GAUGES = [
@@ -47,6 +56,10 @@ const TV = [...new Set(GAUGES.flatMap((g) => g.parts))];
 const INPUTS = [{ id: 'tv/COINBASE_BTCUSD/1D', tf: '1D', period_s: DAY, frozen: true }].concat(...COINS.map(({ coin }) => [
   { id: `binance/${coin}USDT/1D`, tf: '1D', period_s: DAY, name: coin + ' daily candle', limit_h: 27 },
   { id: `binance/${coin}USDT/1H`, tf: '1H', period_s: H, name: coin + ' hourly price', limit_h: 3 }
+]), ...STOCKS.map(({ id, name, feed, old }) => [
+  { id: `stock/${id}/1D`, file: `${old}, 1D_all.csv`, tf: '1D', period_s: DAY, frozen: true, stock: true },
+  { id: `tv/${feed}/1D`, tf: '1D', period_s: DAY, name: name + ' daily candle', limit_h: 108, stock: true }, // a long weekend is 100 hours
+  { id: `tv/${feed}/1H`, tf: '1H', period_s: H, name: name + ' hourly price', limit_h: 108, stock: true }
 ]), ...TV.map((sym) => [
   { id: `tv/CRYPTOCAP_${sym}/1D`, tf: '1D', period_s: DAY, frozen: true, gauge: true },
   { id: `tv/CRYPTOCAP_${sym}/4H`, tf: '4H', period_s: 4 * H, name: sym + ' 4-hour candle', limit_h: 30, gauge: true },
@@ -55,7 +68,7 @@ const INPUTS = [{ id: 'tv/COINBASE_BTCUSD/1D', tf: '1D', period_s: DAY, frozen: 
 
 function read(inp) {
   const [src, sym, tf] = inp.id.split('/');
-  const rows = fs.readFileSync(path.join(MD, 'data', src, `${sym}_${tf}.csv`), 'utf8').trim().split('\n').slice(1).map((line) => {
+  const rows = fs.readFileSync(inp.file ? path.join(STOCKDATA, inp.file) : path.join(MD, 'data', src, `${sym}_${tf}.csv`), 'utf8').trim().split('\n').slice(1).map((line) => {
     const p = line.split(',');
     const t = /^\d{4}-\d\d-\d\d/.test(p[0]) ? Date.parse(p[0].slice(0, 10) + 'T00:00:00Z') / 1000 : +p[0];
     return { t, open: +p[1], high: +p[2], low: +p[3], close: +p[4] };
@@ -97,9 +110,28 @@ function readGauges(DIP, btc, rowsOf) {
   return gauges;
 }
 
+// one coin or index run through the rules: what its page shows. price: { price_now, price_t }
+function reading(E, h, typical, price) {
+  const years = E.years(h, []), quiet = years.filter((y) => typical.includes(+y.year));
+  return { rules: { rsi_max: E.RSI_MAX, target_pct: Math.round(E.TARGET * 100), max_days: E.MAX_DAYS, rearm_pct: Math.round(E.REARM * 100), steps_pct: E.STEPS.map((x) => Math.round(x * 100)), from: E.FROM },
+    now: { ...E.now(h, [])[0], ...price }, levels: E.levels(h, []), dips: E.dips(h, []), years, chart: E.chart(h, []),
+    buy_average: quiet.reduce((a, y) => a + y.buys, 0) / quiet.length };
+}
+
+function readStocks(DIP, rowsOf) {
+  const stocks = {};
+  for (const { id, name, feed, rules, typical, study } of STOCKS) {
+    const daily = rowsOf(`tv/${feed}/1D`), h = rowsOf(`stock/${id}/1D`).filter((r) => r.t < daily[0].t).concat(daily), hourly = rowsOf(`tv/${feed}/1H`), last = hourly[hourly.length - 1], end = h[h.length - 1];
+    // the last candle of a session is half an hour long: the one that starts 15:30 in New York, or on a short day the one that ends at the day's close
+    const half = new Date(last.t * 1000).toLocaleTimeString('en-GB', { timeZone: 'America/New_York' }).startsWith('15:30') || (last.t - last.t % DAY === end.t && last.close === end.close);
+    stocks[id] = { name, index: true, market: id, watch: null, sign_from: id, since: null, study, ...reading(DIP.make(rules), h, typical, { price_now: last.close, price_t: last.t + (half ? H / 2 : H) }) };
+  }
+  return stocks;
+}
+
 function main() {
-  let gaugeError = null;
-  const data = INPUTS.map((inp) => { try { return read(inp); } catch (e) { if (!inp.gauge) throw e; gaugeError = e; return null; } });
+  let gaugeError = null, stockError = null;
+  const data = INPUTS.map((inp) => { try { return read(inp); } catch (e) { if (inp.gauge) gaugeError = e; else if (inp.stock) stockError = e; else throw e; return null; } });
   const rowsOf = (id) => data[INPUTS.findIndex((inp) => inp.id === id)];
   const DIP = engine(), coins = {};
   const history = (coin) => {
@@ -108,12 +140,9 @@ function main() {
   };
   const btc = history('BTC');
   for (const { coin, market, rules, typical, watch, since } of COINS) {
-    const h = history(coin), E = DIP.make({ ...rules, market: market === coin ? null : btc });
-    const hourly = rowsOf(`binance/${coin}USDT/1H`), last = hourly[hourly.length - 1], years = E.years(h, []);
-    const quiet = years.filter((y) => typical.includes(+y.year));
-    coins[coin] = { market, watch: watch || null, sign_from: rules.marketSign ? market : coin, since: since || null, rules: { rsi_max: E.RSI_MAX, target_pct: Math.round(E.TARGET * 100), max_days: E.MAX_DAYS, rearm_pct: Math.round(E.REARM * 100), steps_pct: E.STEPS.map((x) => Math.round(x * 100)), from: E.FROM },
-      now: { ...E.now(h, [])[0], price_now: last.close, price_t: last.t + H }, levels: E.levels(h, []), dips: E.dips(h, []), years, chart: E.chart(h, []),
-      buy_average: quiet.reduce((a, y) => a + y.buys, 0) / quiet.length };
+    const hourly = rowsOf(`binance/${coin}USDT/1H`), last = hourly[hourly.length - 1];
+    coins[coin] = { market, watch: watch || null, sign_from: rules.marketSign ? market : coin, since: since || null,
+      ...reading(DIP.make({ ...rules, market: market === coin ? null : btc }), history(coin), typical, { price_now: last.close, price_t: last.t + H }) };
   }
   const signal = cut(btc, DIP.regimes(btc), 2018);
   if (new Set(Object.values(coins).map((c) => c.now.day)).size > 1) throw new Error('The coins do not end on the same day');
@@ -126,8 +155,15 @@ function main() {
     console.log(`::warning::${e.message}. The market gauges keep their last good reading.`); gauges = old.gauges;
   }
 
+  // the same for the stock indexes
+  let stocks;
+  try { if (stockError) throw stockError; stocks = readStocks(DIP, rowsOf); } catch (e) {
+    if (!old || !old.stocks) throw e;
+    console.log(`::warning::${e.message}. The stock indexes keep their last good reading.`); stocks = old.stocks;
+  }
+
   const rules = fs.readFileSync(path.join(ROOT, 'reference/engine.js')) + fs.readFileSync(path.join(ROOT, 'reference/gauges.js')) + fs.readFileSync(path.join(ROOT, 'reference/regime.js')) + fs.readFileSync(__filename);
-  const sig = crypto.createHash('sha1').update(rules + JSON.stringify({ coins, cut: signal, gauges })).digest('hex');
+  const sig = crypto.createHash('sha1').update(rules + JSON.stringify({ coins, stocks, cut: signal, gauges })).digest('hex');
   if (!args.includes('--force') && old && old.sig === sig) { console.log('No input changed. Nothing to do.'); return; }
 
   const series = INPUTS.map((inp, i) => {
@@ -138,9 +174,9 @@ function main() {
   });
   const checks = INPUTS.map((inp, i) => ({ name: inp.name, age_h: series[i].last_close == null ? null : +((NOW - series[i].last_close) / H).toFixed(2), limit_h: inp.limit_h })).filter((c) => c.name);
   fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ sig, generated: NOW, coins, cut: signal, gauges }));
+  fs.writeFileSync(file, JSON.stringify({ sig, generated: NOW, coins, stocks, cut: signal, gauges }));
   fs.writeFileSync(path.join(OUT, 'freshness.json'), JSON.stringify({ generated: new Date(NOW * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' UTC', checked_at: NOW, checks, series }, null, 1));
-  for (const [k, { now, dips }] of Object.entries(coins)) console.log(`Built ${k}: ${now.day} close ${now.close}, ${now.regime} (${now.points} of 3), sign ${now.sign ? 'yes' : 'no'}, ${dips.length} dips.`);
+  for (const [k, { now, dips }] of Object.entries({ ...coins, ...stocks })) console.log(`Built ${k}: ${now.day} close ${now.close}, ${now.regime} (${now.points} of 3), sign ${now.sign ? 'yes' : 'no'}, ${dips.length} dips.`);
   console.log(`Built the cut signal: ${signal.on ? 'on' : 'off'} since ${signal.since}.`);
   for (const g of Object.values(gauges)) console.log(`Built ${g.name}: ${g.now.day} ${g.now.value}, sign ${g.now.sign ? 'yes' : 'no'} (${g.now.checks_met} of 3), ${g.dips.length} dips.` + (g.dip ? ` Its own dip: sign ${g.dip.now.sign ? 'yes' : 'no'} (${g.dip.now.checks_met} of 3), ${g.dip.dips.length} dips.` : ''));
 }

@@ -6,9 +6,11 @@
    3 = bull (full amount), 2 = mixed (half amount), 0 or 1 = bear (watch only).
    Buys: the sign's close, 8% and 16% under it, in equal parts. Sell all 10% above the average price paid, or at the close 90 days
    after the first buy. On a day that fills a level, the target counts only if the close reaches it. No fees.
-   Separate dip: after a sign, a new dip starts only once a day has closed 8% above the lowest close since that sign. */
+   Separate dip: after a sign, a new dip starts only once a day has closed 8% above the lowest close since that sign.
+   A stock index (sessions: true) has no candle on weekends and holidays. Its averages, RSI and 7-day low count trading days,
+   and the time limit still counts calendar days: the first close at least that long after the first buy. */
 window.DIP = (() => {
- const make = ({ STEPS = [0, 0.08, 0.16], TARGET = 0.10, MAX_DAYS = 90, RSI_MAX = 45, FROM = 2018, REARM = STEPS[1], market: MARKET = null, marketSign = false } = {}) => {
+ const make = ({ STEPS = [0, 0.08, 0.16], TARGET = 0.10, MAX_DAYS = 90, RSI_MAX = 45, FROM = 2018, REARM = STEPS[1], market: MARKET = null, marketSign = false, sessions = false } = {}) => {
   const DAY = 86400; // REARM: a new dip needs a recovery as large as the first step down, unless set
   const SIZE = { bull: 1, mixed: 0.5, bear: 0 };
   const day = (t) => new Date(t * 1000).toISOString().slice(0, 10);
@@ -19,7 +21,7 @@ window.DIP = (() => {
     const m = new Map(), now = Date.now() / 1000;
     for (const r of history.concat(live || [])) { const t = +r.t; m.set(t, { t, o: +r.open, h: +r.high, l: +r.low, c: +r.close }); }
     const all = [...m.values()].sort((a, b) => a.t - b.t), days = all.filter((r) => r.t + DAY <= now), running = all.find((r) => r.t + DAY > now);
-    for (let i = 1; i < days.length; i++) if (days[i].t - days[i - 1].t !== DAY) throw new Error('A day is missing after ' + day(days[i - 1].t));
+    for (let i = 1; i < days.length; i++) if (sessions ? days[i].t - days[i - 1].t > 5 * DAY : days[i].t - days[i - 1].t !== DAY) throw new Error('A day is missing after ' + day(days[i - 1].t));
     return { days, running: running ? running.c : null };
   }
   function rsi(xs, n) {
@@ -41,7 +43,7 @@ window.DIP = (() => {
         const px = Math.min(X[j].o, prices[fills.length]); qty += part / px; cost += part; fills.push(j); filled = true;
       }
       if ((filled ? X[j].c : X[j].h) >= (cost / qty) * (1 + TARGET)) { result = 'target'; ret = TARGET * cost; break; }
-      if (j - i >= MAX_DAYS) { result = 'time'; break; }
+      if (X[j].t - X[i].t >= MAX_DAYS * DAY) { result = 'time'; break; }
     }
     const end = Math.min(j, X.length - 1), avg = cost / qty;
     return { i, end, prices, fills, avg, target: avg * (1 + TARGET), result, ret: 100 * (ret == null ? (X[end].c / avg - 1) * cost : ret) };
@@ -90,7 +92,7 @@ window.DIP = (() => {
     const g = S.regime(i), T = trade(S.X, i, SIZE[g] || 1), f = (k) => (T.fills[k] == null ? null : day(S.X[T.fills[k]].t));
     // a bear sign is worked out at the full amount, only to show what buying it would have done
     return { day: day(S.X[i].t), year: S.yr[i], regime: g, points: S.score(i), size: SIZE[g], buy1: T.prices[0], buy2: T.prices[1], buy3: T.prices[2], filled1: f(0), filled2: f(1), filled3: f(2),
-      parts: T.fills.length, average: T.avg, target: T.target, result: T.result, end: T.result === 'open' ? null : day(S.X[T.end].t), days: T.end - i, exit_by: day(S.X[i].t + MAX_DAYS * DAY), ret: T.ret,
+      parts: T.fills.length, average: T.avg, target: T.target, result: T.result, end: T.result === 'open' ? null : day(S.X[T.end].t), days: (S.X[T.end].t - S.X[i].t) / DAY, exit_by: day(S.X[i].t + MAX_DAYS * DAY), ret: T.ret,
       single: S.single.some((t) => t.i === i) };
   });
 
@@ -120,7 +122,7 @@ window.DIP = (() => {
     regimes(history) { const S = study(join(history, []).days), out = new Map(); for (let i = 229; i < S.n; i++) out.set(S.X[i].t, S.regime(i)); return out; },
     sma, rsi,
     chart(history, live) {
-      const S = study(join(history, live).days), a = Math.max(0, S.n - 365), sg = new Set(S.signs), out = [];
+      const S = study(join(history, live).days), a = S.X.findIndex((r) => r.t > S.X[S.n - 1].t - 365 * DAY), sg = new Set(S.signs), out = [];
       for (let i = a; i < S.n; i++) out.push({ day: day(S.X[i].t), close: S.c[i], sma200: S.m200[i], regime: S.regime(i), sign: sg.has(i) });
       return out;
     }
