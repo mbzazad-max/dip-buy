@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
-const { alerts, find, findGauges } = require('../build/alerts');
+const { alerts, find, findGauges, findSpikes } = require('../build/alerts');
 
 // made-up coins: [day, regime] per sign, and the days that start a dip
 const RULES = { target_pct: 10, max_days: 90, steps_pct: [0, 8, 16] };
@@ -50,6 +50,15 @@ assert(!/crypto is in a dip|spike sign\. /.test(fell.list[0].body.split('| Gauge
 assert.deepStrictEqual(alerts(two, fell.state, { USDTD: own }).list, [], 'no own dip is sent twice');
 assert(mix.length === 1 && mix[0].title === 'Market gauge signs, not a buy: TOTAL dip, USDT.D dip, 20 Jan 2030 to 22 Jan 2030', 'both kinds share one email');
 
+// a coin's spike: its own words, never a sell signal, never twice
+const spiky = { ...two, ETH: { ...two.ETH, spike: { rules: { bounce_pct: 10, window: 90 }, years: [{ bounced: 13, counted: 20 }], any: { bounced: 66, counted: 100 }, dips: [{ day: '2030-01-20', value: 200, regime: 'bull', levels: [200, 216, 232] }, { day: '2030-01-25', value: 220, regime: 'bull', levels: [220, 237.6, 255.2] }] } } };
+const high = run(spiky, '2030-01-24').list;
+assert(high.length === 1 && high[0].title === 'Spike sign, not a sell signal: ETH, 25 Jan 2030' && high[0].body.endsWith('#eth'));
+for (const t of ['$220.00, $237.60, $255.20', '65% of the time, against 66% from any day']) assert(high[0].body.includes(t), 'spike email must say ' + t);
+assert.deepStrictEqual(run(spiky, '2030-01-25').list, [], 'no spike is sent twice');
+assert.strictEqual(run(spiky, '2030-01-19').list[0].title, 'BUY SIGN: BTC (watch only: ETH), 20 Jan 2030 to 25 Jan 2030 + spike: ETH', 'dips and spikes share one email');
+assert(run(spiky, '2030-01-19').list[0].body.includes('The 3 dip levels: $100.00, $92.00, $84.00'), 'a watch-only dip shows its levels');
+
 // the cut signal: one email per change, on its own, and never twice
 const S = { from: 2018, flips: [{ day: '2030-01-10', on: true, close: 100, regime: 'bear' }, { day: '2030-01-30', on: false, close: 80, regime: 'mixed' }], outs: [{ start: '2030-01-10', close: 100, end: '2030-01-30', end_close: 80, move: -20 }], recent: { from: 2023, hold_fall: -65.4, out_fall: -37.3 } };
 const cuts = (day) => alerts(two, { day, gauges: {} }, {}, S).list.map((x) => x.title).filter((t) => /^CUT/.test(t));
@@ -60,15 +69,16 @@ assert(alerts(two, { day: '2030-01-29' }, {}, S).list[0].body.includes('moved -2
 
 // real data, one day at a time and with days missed: each dip exactly once, a buy only with a plan and outside bear
 const { coins, gauges } = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/data.json'), 'utf8'));
-const days = coins.BTC.chart.map((p) => p.day), sent = [];
-const upTo = (day) => Object.fromEntries(Object.entries(coins).map(([k, D]) => [k, { ...D, now: { day }, chart: D.chart.filter((p) => p.day <= day), dips: D.dips.filter((x) => x.day <= day) }]));
+const days = coins.BTC.chart.map((p) => p.day), sent = [], spikes = [];
+const upTo = (day) => Object.fromEntries(Object.entries(coins).map(([k, D]) => [k, { ...D, now: { day }, chart: D.chart.filter((p) => p.day <= day), dips: D.dips.filter((x) => x.day <= day), spike: D.spike && { ...D.spike, dips: D.spike.dips.filter((x) => x.day <= day) } }]));
 for (const step of [1, 5]) {
-  let state = { day: days[0] }; sent.length = 0;
+  let state = { day: days[0] }; sent.length = spikes.length = 0;
   for (let i = step; i < days.length + step; i += step) {
     const now = upTo(days[Math.min(i, days.length - 1)]), r = alerts(now, state);
-    sent.push(...find(now, state.day)); assert(r.list.length <= 1); state = r.state;
+    sent.push(...find(now, state.day)); spikes.push(...findSpikes(now, state.day)); assert(r.list.length <= 1); state = r.state;
   }
   for (const [k, D] of Object.entries(coins)) {
+    if (D.spike) assert.deepStrictEqual(spikes.filter((s) => s.coin === k).map((s) => s.day), D.spike.dips.map((x) => x.day).filter((d) => d > days[0]), k + ': every spike once');
     assert.deepStrictEqual(sent.filter((s) => s.coin === k && !s.again).map((s) => s.day), D.dips.map((x) => x.day).filter((d) => d > days[0]), k + ': every dip once');
     for (const s of sent.filter((x) => x.coin === k)) assert.strictEqual(s.buy, !D.watch && s.regime !== 'bear', `${k} ${s.day}: buy or watch only`);
   }
@@ -83,3 +93,4 @@ for (const [id, g] of Object.entries(gauges)) for (const [x, own] of [[g, false]
 const coinDays = new Set(sent.map((s) => s.day)), gaugeDays = new Set(got.map((s) => s.day));
 console.log(`Gauges: ${got.length} signs (${got.filter((s) => s.own).length} own dips) on ${gaugeDays.size} days in the last year, ${[...gaugeDays].filter((d) => !coinDays.has(d)).length} of those days without a coin email.`);
 console.log(`Alerts follow their rules: ${new Set(sent.map((s) => s.day)).size} days with an email in the last year, ${new Set(sent.filter((s) => s.buy).map((s) => s.day)).size} of them a buy sign.`);
+console.log(`Spikes: ${spikes.length} signs on ${new Set(spikes.map((s) => s.day)).size} days in the last year.`);

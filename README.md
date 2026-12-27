@@ -1,6 +1,6 @@
 # Dip Buy
 
-Daily dip plan for BTC and SOL, with ETH and BNB as watch only, and dip signs for four market gauges, at https://dashboards.mbzazad.workers.dev/dip-buy/ (owner-only, behind the home site's Cloudflare Access).
+Daily dip plan for BTC and SOL, with dips and spikes for ETH and BNB (watch only), and dip signs for four market gauges, at https://dashboards.mbzazad.workers.dev/dip-buy/ (owner-only, behind the home site's Cloudflare Access).
 
 ## Rules (`reference/engine.js`, checked against `SHA256SUMS` on every build)
 - **Regime**, 1 point each: close above the 200-day SMA; that SMA higher than 30 days ago; BTC up for the year. 3 = bull (full amount), 2 = mixed (half), 0 or 1 = bear (signs are watch only).
@@ -18,10 +18,12 @@ On while BTC's regime is bear, from the close that turns it bear to the close th
 |---|---|---|---|---|---|
 | BTC | BTC | 0, -8%, -16% | +10% | 90 days | Buy plan |
 | SOL | BTC's regime, SOL's own sign | 0, -8%, -16% | +10% | 90 days | Buy plan, from March 2021 |
-| ETH | BTC | 0, -6%, -12% | +12% | 90 days | Watch only |
-| BNB | BTC | 0, -8%, -16% | +15% | 180 days | Watch only |
+| ETH | BTC | 0, -6%, -12% | +12% | 90 days | Dips and spikes, watch only |
+| BNB | BTC | 0, -8%, -16% | +15% | 180 days | Dips and spikes, watch only |
 
-A separate dip needs an 8% recovery, on BTC's closes where the sign is BTC's. Watch-only coins show signs and a test record, never a buy sign or buy levels.
+A separate dip needs an 8% recovery, on BTC's closes where the sign is BTC's. Watch-only coins show their signs, the 3 levels of the latest dip and a test record, never a buy sign.
+
+**Spikes** (`spike: true`, saved as `spike` in data.json): the opposite of a dip, read from the coin's own closes by `reference/gauges.js` with `up: true`. Highest close in 7 days, RSI(7) over 55, close over the 20-day SMA; levels at the sign's close, 8% and 16% over it; a new spike needs a close 8% under the highest close. Not tuned. After a spike the coin fell 10% within 90 days about as often as from any day, so the page and emails say it is not a proven time to sell.
 
 ### Market gauges (`reference/gauges.js`, `GAUGES` in `build/build.js`)
 TOTAL, TOTAL2ES, USDT.D and USDT.D + USDC.D (`#total`, `#total2es`, `#usdtd`, `#usdtusdc`). They say "crypto is in a dip" and are never a buy sign: no buy levels.
@@ -47,6 +49,7 @@ Gauges: `tv/CRYPTOCAP_<gauge>/1D` (history), later days from closed 4H candles (
 - One email per new dip sign on a closed day, all coins together. The workflow opens a GitHub issue that mentions the owner, and GitHub emails it.
 - BTC and SOL in a bull or mixed market: "BUY SIGN" with the three buy prices. ETH, BNB and any coin in a bear market: "Watch only, not a buy".
 - Later signs in the same dip send nothing, except the first one that counts as a buy after the market leaves bear.
+- ETH and BNB spikes: the first sign of each new spike, "Spike sign, not a sell signal", in the same email as other signs.
 - Market gauges: the first sign of each new dip on any of the four, in the same email as the coins when both are new. It reads "Crypto dip sign, not a buy". The stablecoin gauges email on a spike and on their own dip ("Stablecoin dip sign, not a buy").
 - Cut signal: its own email, "CUT SIGNAL ON" or "CUT SIGNAL OFF", on each change.
 - `history/alerts.json` holds the last day checked, for the coins and for each gauge (gauges can arrive later). Every day after it is checked, so a late build still reports its signs. No file: the next build only records the day.
