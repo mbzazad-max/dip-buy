@@ -1,95 +1,95 @@
 {
- "generated": "2026-12-27 23:00 UTC",
- "checked_at": 1798412410,
+ "generated": "2026-12-27 23:01 UTC",
+ "checked_at": 1798412473,
  "checks": [
   {
    "name": "BTC daily candle",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 27
   },
   {
    "name": "BTC hourly price",
-   "age_h": 1,
+   "age_h": 1.02,
    "limit_h": 3
   },
   {
    "name": "SOL daily candle",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 27
   },
   {
    "name": "SOL hourly price",
-   "age_h": 1,
+   "age_h": 1.02,
    "limit_h": 3
   },
   {
    "name": "ETH daily candle",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 27
   },
   {
    "name": "ETH hourly price",
-   "age_h": 1,
+   "age_h": 1.02,
    "limit_h": 3
   },
   {
    "name": "BNB daily candle",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 27
   },
   {
    "name": "BNB hourly price",
-   "age_h": 1,
+   "age_h": 1.02,
    "limit_h": 3
   },
   {
    "name": "S&P 500 daily candle",
-   "age_h": 71,
+   "age_h": 71.02,
    "limit_h": 108
   },
   {
    "name": "S&P 500 hourly price",
-   "age_h": 76.5,
+   "age_h": 76.52,
    "limit_h": 108
   },
   {
    "name": "TOTAL 4-hour candle",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 30
   },
   {
    "name": "TOTAL hourly value",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 30
   },
   {
    "name": "TOTAL2ES 4-hour candle",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 30
   },
   {
    "name": "TOTAL2ES hourly value",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 30
   },
   {
    "name": "USDT.D 4-hour candle",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 30
   },
   {
    "name": "USDT.D hourly value",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 30
   },
   {
    "name": "USDC.D 4-hour candle",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 30
   },
   {
    "name": "USDC.D hourly value",
-   "age_h": 23,
+   "age_h": 23.02,
    "limit_h": 30
   }
  ],
