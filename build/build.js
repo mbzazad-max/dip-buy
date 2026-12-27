@@ -158,8 +158,7 @@ function main() {
   // the same for the stock indexes
   let stocks;
   try { if (stockError) throw stockError; stocks = readStocks(DIP, rowsOf); } catch (e) {
-    if (!old || !old.stocks) throw e;
-    console.log(`::warning::${e.message}. The stock indexes keep their last good reading.`); stocks = old.stocks;
+    console.log(`::warning::${e.message}. The stock indexes keep their last good reading.`); stocks = (old && old.stocks) || {};
   }
 
   const rules = fs.readFileSync(path.join(ROOT, 'reference/engine.js')) + fs.readFileSync(path.join(ROOT, 'reference/gauges.js')) + fs.readFileSync(path.join(ROOT, 'reference/regime.js')) + fs.readFileSync(__filename);

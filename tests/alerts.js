@@ -59,7 +59,7 @@ assert.deepStrictEqual(alerts(two, null, {}, S).list, [], 'the first run sends n
 assert(alerts(two, { day: '2030-01-29' }, {}, S).list[0].body.includes('moved -20% in between') && !/buy sign/i.test(alerts(two, { day: '2030-01-29' }, {}, S).list[0].body), 'the off email says what BTC did, and is not a buy sign');
 
 // real data, one day at a time and with days missed: each dip exactly once, a buy only with a plan and outside bear
-const { coins, gauges } = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/data.json'), 'utf8'));
+const { coins, stocks, gauges } = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/data.json'), 'utf8'));
 const days = coins.BTC.chart.map((p) => p.day), sent = [];
 const upTo = (day) => Object.fromEntries(Object.entries(coins).map(([k, D]) => [k, { ...D, now: { day }, chart: D.chart.filter((p) => p.day <= day), dips: D.dips.filter((x) => x.day <= day) }]));
 for (const step of [1, 5]) {
@@ -72,6 +72,18 @@ for (const step of [1, 5]) {
     assert.deepStrictEqual(sent.filter((s) => s.coin === k && !s.again).map((s) => s.day), D.dips.map((x) => x.day).filter((d) => d > days[0]), k + ': every dip once');
     for (const s of sent.filter((x) => x.coin === k)) assert.strictEqual(s.buy, !D.watch && s.regime !== 'bear', `${k} ${s.day}: buy or watch only`);
   }
+}
+// a stock index: its own last day, so a close that arrives after the coins' day is still sent, in points, once
+const spx = { ...coin('SPX', [['2030-01-18', 'bull']], ['2030-01-18']), name: 'S&P 500', index: true, now: { day: '2030-01-18' } };
+const before = { day: '2030-01-31', gauges: {}, stocks: { SPX: '2030-01-17' } }, came = alerts(two, before, {}, null, { SPX: spx });
+assert(came.list.length === 1 && came.list[0].title === 'BUY SIGN: S&P 500, 18 Jan 2030' && /closed at \*\*100\.00\*\*/.test(came.list[0].body) && !/\$|Sydney/.test(came.list[0].body) && came.list[0].body.endsWith('#spx'), 'a late stock close is sent, in points');
+assert.deepStrictEqual([came.state.stocks, alerts(two, came.state, {}, null, { SPX: spx }).list], [{ SPX: '2030-01-18' }, []], 'and only once');
+assert.deepStrictEqual(alerts(two, { day: '2030-01-31', gauges: {} }, {}, null, { SPX: spx }), { list: [], state: { day: '2030-01-31', gauges: {}, stocks: { SPX: '2030-01-18' } } }, 'the first run only records its day');
+{
+  const S = stocks.SPX, open = S.chart.map((p) => p.day), got = []; let st = { day: '9999', gauges: {}, stocks: { SPX: open[0] } };
+  for (const d of open.slice(1)) { const cutTo = { ...S, now: { day: d }, chart: S.chart.filter((p) => p.day <= d), dips: S.dips.filter((x) => x.day <= d) }; got.push(...find({ SPX: cutTo }, st.stocks.SPX)); st = alerts(coins, st, {}, null, { SPX: cutTo }).state; }
+  assert.deepStrictEqual(got.filter((s) => !s.again).map((s) => s.day), S.dips.map((x) => x.day).filter((d) => d > open[0]), 'S&P 500: every dip once');
+  console.log(`S&P 500: ${got.length} signs with an email in the last year, ${got.filter((s) => s.buy).length} of them a buy sign.`);
 }
 // real gauges, day by day over the last year: every dip once
 let gs = { day: '9999', gauges: Object.fromEntries(Object.keys(gauges).map((id) => [id, days[0]])) }; const got = [];

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /* Alert emails (owner, 23 Dec 2026): one email when a closed day starts a new dip on any coin or market gauge, all together.
    Usage: node build/alerts.js <out.json> [--test]   Reads public/data.json, so an email always matches the page.
-   - BTC or SOL outside a bear market: a buy sign, with the three buy prices. Everything else is marked watch only, not a buy.
+   - BTC, SOL or the S&P 500 outside a bear market: a buy sign, with the three buy prices. Everything else is marked watch only, not a buy.
    - Later signs in the same dip send nothing, except the first that counts as a buy after the market leaves bear.
    - Market gauges (owner, 24 Dec 2026): the first sign of each new dip, never a buy. The stablecoin gauges send two kinds:
      a spike (crypto is in a dip) and a dip of their own (g.dip, the gauge itself is falling).
    - The cut signal (owner, 24 Dec 2026): its own email when BTC's regime turns bear and when it leaves bear.
-   - State (history/alerts.json): the last day checked, and one per gauge, because gauges can arrive later than coins. Every day after it is checked, so a late build still reports its signs.
+   - State (history/alerts.json): the last day checked, and one per gauge and per stock index, because those can arrive later than coins. Every day after it is checked, so a late build still reports its signs.
    The workflow opens a GitHub issue per email (build/send_alerts.sh) and GitHub emails it to the owner.
    --test: the newest change of the cut signal, marked as a test. Reads and writes no state. */
 'use strict';
@@ -19,6 +19,9 @@ const ms = (day) => Date.parse(day + 'T00:00:00Z');
 const date = (t) => new Date(t).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 const sydney = (t) => new Date(t).toLocaleString('en-AU', { timeZone: 'Australia/Sydney', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const usd = (v) => { const d = v < 1000 ? 2 : 0; return '$' + v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); };
+const cash = (D, v) => (D.index ? usd(v).slice(1) : usd(v)); // the S&P 500 is in points
+const called = (D, id) => D.name || id;
+const closed = (s, D) => `${called(D, s.coin)} closed at **${cash(D, s.close)}** on ${date(ms(s.day))} (${D.index ? 'US market close' : sydney(ms(s.day) + DAY) + ' Sydney'})`;
 const pc = (v) => String(+v.toFixed(1)) + '%';
 
 /* New signs after `since` (a day), oldest first: [{ coin, day, close, regime, buy, again }] */
@@ -56,29 +59,30 @@ function gaugeSection(found, gauges) {
     `\n\nBTC's market regime was ${found[found.length - 1].regime}. These signs do not tell you the move is over.\n\n| Gauge | Last close | Now |\n|---|---|---|\n${standing.join('\n')}`;
 }
 
-function buySection(s, R) {
+function buySection(s, D) {
+  const R = D.rules;
   const size = s.regime === 'bull' ? 100 : 50, n = R.steps_pct.length, prices = R.steps_pct.map((x) => s.close * (1 - x / 100));
   const target = (k) => (k + 1) / prices.slice(0, k + 1).reduce((a, p) => a + 1 / p, 0) * (1 + R.target_pct / 100); // from the average price paid
-  const rows = prices.map((p, k) => `| ${k + 1}${k ? `, ${R.steps_pct[k]}% lower` : ', at the close'} | ${usd(p)} | ${pc(size / n)} | ${usd(target(k))} |`);
-  return `### ${s.coin}: buy sign, use ${size === 100 ? 'the full amount' : 'half the amount'} in ${n} parts\n\n` +
-    `${s.coin} closed at **${usd(s.close)}** on ${date(ms(s.day))} (${sydney(ms(s.day) + DAY)} Sydney). The market regime is ${s.regime}.` +
+  const rows = prices.map((p, k) => `| ${k + 1}${k ? `, ${R.steps_pct[k]}% lower` : ', at the close'} | ${cash(D, p)} | ${pc(size / n)} | ${cash(D, target(k))} |`);
+  return `### ${called(D, s.coin)}: buy sign, use ${size === 100 ? 'the full amount' : 'half the amount'} in ${n} parts\n\n` +
+    `${closed(s, D)}. The market regime is ${s.regime}.` +
     (s.again ? ' This dip began as watch only in a bear market. The market has improved, so it now counts as a buy.' : '') +
     `\n\n| Buy | Price | Part of your full amount | Sell all at, if this is the last buy filled |\n|---|---|---|---|\n${rows.join('\n')}\n\n` +
-    `Sell all ${R.target_pct}% above your average price, or at the close on ${date(ms(s.day) + R.max_days * DAY)}.`;
+    `Sell all ${R.target_pct}% above your average price, or at the ${D.index ? 'first close on or after' : 'close on'} ${date(ms(s.day) + R.max_days * DAY)}.`;
 }
 function watchSection(s, D) {
-  return `### ${s.coin}: watch only, not a buy\n\n${s.coin} closed at **${usd(s.close)}** on ${date(ms(s.day))} (${sydney(ms(s.day) + DAY)} Sydney)` +
+  return `### ${called(D, s.coin)}: watch only, not a buy\n\n${closed(s, D)}` +
     `${D.sign_from === s.coin ? '' : `, and ${D.sign_from} gave the dip sign`}. The market regime is ${s.regime}. ` +
     (D.watch || 'The plan does not buy in a bear market.');
 }
 const foot = (body, id) => `${body}\n\nThese are rules tested on past prices, not advice. Prices may have moved since the close.\n${SITE}#${id.toLowerCase()}`;
 function email(signs, coins, dips = [], gauges = {}) {
-  const names = (list) => [...new Set(list.map((s) => s.coin))].join(', '), buys = signs.filter((s) => s.buy), watch = signs.filter((s) => !s.buy);
+  const names = (list) => [...new Set(list.map((s) => called(coins[s.coin], s.coin)))].join(', '), buys = signs.filter((s) => s.buy), watch = signs.filter((s) => !s.buy);
   const days = [...new Set(signs.concat(dips).map((s) => s.day))].sort(), when = days.length > 1 ? `${date(ms(days[0]))} to ${date(ms(days[days.length - 1]))}` : date(ms(days[0]));
   const names2 = [...new Set(dips.map((s) => `${s.name} ${s.up ? 'spike' : 'dip'}`))].join(', ');
   if (!signs.length) return { title: `${dips.every((s) => s.own) ? 'Stablecoin dip sign' : dips.some((s) => s.own) ? 'Market gauge signs' : 'Crypto dip sign'}, not a buy: ${names2}, ${when}`, body: foot(gaugeSection(dips, gauges), dips[0].id) };
   const title = (buys.length ? `BUY SIGN: ${names(buys)}${watch.length ? ` (watch only: ${names(watch)})` : ''}, ${when}` : `Watch only, not a buy: dip sign on ${names(watch)}, ${when}`) + (dips.length ? ` + market gauges: ${names2}` : '');
-  const body = buys.concat(watch).map((s) => (s.buy ? buySection(s, coins[s.coin].rules) : watchSection(s, coins[s.coin]))).concat(dips.length ? gaugeSection(dips, gauges) : []).join('\n\n');
+  const body = buys.concat(watch).map((s) => (s.buy ? buySection(s, coins[s.coin]) : watchSection(s, coins[s.coin]))).concat(dips.length ? gaugeSection(dips, gauges) : []).join('\n\n');
   return { title, body: foot(body, signs.find((s) => s.buy === !!buys.length).coin) };
 }
 
@@ -94,11 +98,14 @@ function cutEmail(f, S) {
 }
 
 /* st: { day, gauges: { id: day } } or null on the first run, which only records the day */
-function alerts(coins, st, gauges = {}, signal = null) {
-  const last = coins.BTC.now.day, signs = st ? find(coins, st.day) : [], seen = (st && st.gauges) || {}, dips = findGauges(gauges, seen);
+function alerts(coins, st, gauges = {}, signal = null, stocks = {}) {
+  // a stock index has its own last day: its close is uploaded hours after the coins' day has been checked
+  const known = (st && st.stocks) || {}, own = { ...known }; for (const [id, D] of Object.entries(stocks)) if (!(own[id] > D.now.day)) own[id] = D.now.day;
+  const late = Object.entries(stocks).flatMap(([id, D]) => (known[id] ? find({ [id]: D }, known[id]) : []));
+  const last = coins.BTC.now.day, signs = (st ? find(coins, st.day) : []).concat(late), seen = (st && st.gauges) || {}, dips = findGauges(gauges, seen);
   const days = { ...seen }; for (const [id, g] of Object.entries(gauges)) if (!(days[id] > g.now.day)) days[id] = g.now.day;
   const cuts = st && signal ? signal.flips.filter((f) => f.day > st.day).map((f) => cutEmail(f, signal)) : [];
-  return { list: cuts.concat(signs.length || dips.length ? [email(signs, coins, dips, gauges)] : []), state: { day: st && st.day > last ? st.day : last, gauges: days } };
+  return { list: cuts.concat(signs.length || dips.length ? [email(signs, { ...coins, ...stocks }, dips, gauges)] : []), state: { day: st && st.day > last ? st.day : last, gauges: days, ...(Object.keys(own).length ? { stocks: own } : {}) } };
 }
 function sample(coins, gauges = {}, signal = null) {
   if (signal) {
@@ -118,10 +125,10 @@ module.exports = { alerts, find, findGauges, email, sample };
 
 if (require.main === module) {
   const root = path.resolve(__dirname, '..'), file = path.join(root, 'history/alerts.json');
-  const { coins, gauges, cut } = JSON.parse(fs.readFileSync(path.join(root, 'public/data.json'), 'utf8'));
+  const { coins, stocks, gauges, cut } = JSON.parse(fs.readFileSync(path.join(root, 'public/data.json'), 'utf8'));
   if (process.argv.includes('--test')) { fs.writeFileSync(process.argv[2], JSON.stringify([sample(coins, gauges, cut)])); return; }
   // a file that does not parse stops here rather than losing the state
-  const { list, state } = alerts(coins, fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null, gauges, cut);
+  const { list, state } = alerts(coins, fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null, gauges, cut, stocks);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(state) + '\n');
   fs.writeFileSync(process.argv[2], JSON.stringify(list));
