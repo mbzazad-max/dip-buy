@@ -64,8 +64,14 @@ jobs:
           token: ${{ secrets.MARKET_DATA_TOKEN }}
           path: md
           fetch-depth: 1
+      - uses: actions/checkout@v4   # public; the S&P 500's days before Dec 2010. Without it the S&P 500 keeps its last good reading
+        continue-on-error: true
+        with:
+          repository: mbzazad-max/stock-data
+          path: stock-data
+          fetch-depth: 1
       - name: Build data.json from Market-Data
-        run: node build/build.js md ${{ (inputs.force || github.event_name == 'push') && '--force' || '' }}
+        run: node build/build.js md --stocks=stock-data ${{ (inputs.force || github.event_name == 'push') && '--force' || '' }}
       - name: The page must render with the new data
         run: |
           npm install --silent --no-save jsdom@25.0.1 >/dev/null 2>&1

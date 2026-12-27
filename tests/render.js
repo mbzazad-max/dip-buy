@@ -6,7 +6,7 @@ const assert = require('assert');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const PUB = path.join(__dirname, '../public');
 const file = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
-const { coins, gauges, cut } = JSON.parse(file('data.json'));
+const { coins, stocks, gauges, cut } = JSON.parse(file('data.json'));
 
 (async () => {
   const errors = [], vc = new VirtualConsole();
@@ -19,19 +19,22 @@ const { coins, gauges, cut } = JSON.parse(file('data.json'));
   const doc = dom.window.document, $ = (q) => doc.querySelector(q);
   assert.deepStrictEqual(errors, []);
   assert.deepStrictEqual([...doc.querySelectorAll('#coins button')].map((b) => b.dataset.id), ['BTC', 'SOL', 'ETH', 'BNB']);
+  assert.deepStrictEqual([...doc.querySelectorAll('#stocks button')].map((b) => b.dataset.id), ['SPX']);
   assert(!$('#cfresh').hidden, 'freshness strip');
   const sig = $('#cut').textContent;
   assert(sig.startsWith('Cut signal: ' + (coins.BTC.now.regime === 'bear' ? 'on' : 'off')) && !/NaN|undefined|null|Infinity|Invalid Date/.test(sig), 'the cut signal follows the BTC regime');
   assert.strictEqual(doc.querySelectorAll('#cuts tbody tr').length, cut.outs.length, 'every cut is listed');
-  for (const [coin, D] of Object.entries(coins)) {
-    $(`#coins [data-id=${coin}]`).click();
+  for (const [coin, D] of Object.entries({ ...coins, ...stocks })) {
+    $(`.coins [data-id=${coin}]`).click();
+    assert.strictEqual($('#cut').hidden, !!D.index, coin + ': the crypto cut signal is not shown on a stock index');
     const text = doc.querySelector('.wrap').textContent;
     for (const id of ['now', 'regime', 'sign', 'chart', 'dips', 'years', 'rules']) assert($('#' + id), coin + ': missing section ' + id);
     assert(!/NaN|undefined|null|Infinity|Invalid Date/.test(text), coin + ': a value did not work out');
     const dp = D.now.close < 1000 ? 2 : 0;
-    assert($('#now').textContent.includes(coin + ' closed at $' + D.now.close.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })), coin + ': last close');
+    assert($('#now').textContent.includes((D.name || coin) + ' closed at ' + (D.index ? '' : '$') + D.now.close.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })), coin + ': last close');
     if (D.watch || D.now.regime === 'bear') assert(/watch only/i.test($('#now').textContent), coin + ': must say watch only');
     assert($('#sign h2').textContent.includes(D.sign_from === coin ? 'one daily close' : 'one ' + D.sign_from + ' daily close'), coin + ': whose sign it is');
+    if (D.index) assert(!/\$|BTC(?!'s)|UTC|SPX(?<!SP:SPX)/.test($('#app').textContent), coin + ': points, not dollars, and no crypto wording');
     assert.strictEqual(doc.querySelectorAll('#levels tbody tr').length, 3, coin + ': 3 levels');
     assert.strictEqual(/buy/i.test($('#levels h2').textContent), !D.watch, coin + ': buy levels only with a buy plan');
     if (D.watch) assert(!/buy sign/i.test($('#app').textContent), coin + ': a watch-only coin must not show a buy sign');
@@ -39,11 +42,11 @@ const { coins, gauges, cut } = JSON.parse(file('data.json'));
     assert.strictEqual(doc.querySelectorAll('#years tbody tr').length, D.years.length);
     $('#more').click();
     assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, coin + ': every dip');
-    assert.strictEqual(!!D.spike, !!D.watch, coin + ': a watch-only coin shows its spikes');
+    assert.strictEqual(!!D.spike, !!(D.watch || D.index), coin + ': a watch-only coin and a stock index show their spikes');
     if (D.spike) {
-      const S = D.spike, usd = (v) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: v < 1000 ? 2 : 0, maximumFractionDigits: v < 1000 ? 2 : 0 });
+      const S = D.spike, usd = (v) => (D.index ? '' : '$') + v.toLocaleString('en-US', { minimumFractionDigits: v < 1000 ? 2 : 0, maximumFractionDigits: v < 1000 ? 2 : 0 });
       assert.deepStrictEqual([...doc.querySelectorAll('#spikelevels tbody tr')].map((r) => r.children[1].textContent), S.levels.map((l) => usd(l.latest)), coin + ': 3 spike levels');
-      assert(S.levels.every((l, k) => !k || l.latest > S.levels[k - 1].latest) && /not a proven time to sell/i.test($('#spikelevels').textContent) && /not proven/i.test($('#now').textContent), coin + ': levels go up, and the page says what the test found');
+      assert(S.levels.every((l, k) => !k || l.latest > S.levels[k - 1].latest) && /not a proven time to sell/i.test($('#spikelevels').textContent) && (!D.watch || /not proven/i.test($('#now').textContent)), coin + ': levels go up, and the page says what the test found');
       $('#spikemore').click();
       assert.strictEqual(doc.querySelectorAll('#spikerows tr').length, S.dips.length, coin + ': every spike');
       assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, coin + ': the two lists are separate');
