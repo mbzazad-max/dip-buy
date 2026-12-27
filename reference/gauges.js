@@ -8,7 +8,9 @@
    Separate dip: after a sign, a new dip starts only once a day has closed 8% back from the furthest close since that sign.
    What happened next, from closes only: a 10% bounce of the gauge within 90 days, the furthest close against the sign before
    that bounce, and BTC 30 days later. "Any day" is the same measure from every day, so a sign can be compared with no sign.
-   The regime is BTC's, as on the coin pages. */
+   The regime is BTC's, as on the coin pages.
+   A stock index has its own, smaller steps, and trading days only (sessions: true): the averages, RSI and 7-day extreme count trading days,
+   the 90 and 30 days are calendar days (30 days later is the last close by then), and no missing day is filled in. */
 'use strict';
 const DAY = 86400, RSI_MAX = 45, REARM = 0.08, BOUNCE = 0.10, WINDOW = 90, BTC_DAYS = 30, STEPS = [0, 0.08, 0.16], WARMUP = 229;
 const dayOf = (t) => new Date(t * 1000).toISOString().slice(0, 10);
@@ -16,11 +18,11 @@ const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a,
 
 /* rows: closed days [{ t, close }], oldest first. btc: Map day start -> BTC close. regimes: Map day start -> 'bull' | 'mixed' | 'bear'.
    tools: { sma, rsi } from reference/engine.js. from: first year with signs. */
-function gauge(rows, { up = false, from, btc, regimes, tools }) {
+function gauge(rows, { up = false, from, btc, regimes, tools, sessions = false, steps = STEPS, rearm = REARM, bounce = BOUNCE }) {
   // a day TradingView left out repeats the close before it, and can never be a sign
   const X = [];
   for (const r of rows) {
-    if (X.length) for (let t = X[X.length - 1].t + DAY; t < r.t; t += DAY) X.push({ t, close: X[X.length - 1].close, gap: true });
+    if (X.length && !sessions) for (let t = X[X.length - 1].t + DAY; t < r.t; t += DAY) X.push({ t, close: X[X.length - 1].close, gap: true });
     X.push(r);
   }
   // s turns a rising gauge upside down, so "low" below always means deeper in a dip
@@ -29,8 +31,8 @@ function gauge(rows, { up = false, from, btc, regimes, tools }) {
   const m20 = tools.sma(c, 20), m200 = tools.sma(c, 200), R = tools.rsi(c, 7), RV = tools.rsi(v, 7); // RV is 100 - R when upside down
   const low6 = (i) => Math.min(...v.slice(i - 6, i));
   const checks = (i) => [v[i] <= low6(i), RV.v[i] < RSI_MAX, v[i] < s * m20[i]];
-  const back = (x, far) => (up ? x <= far * (1 - REARM) : x >= far * (1 + REARM)); // has it come back 8% from the furthest close?
-  const levels = (x) => STEPS.map((p) => x * (1 - s * p));
+  const back = (x, far) => (up ? x <= far * (1 - rearm) : x >= far * (1 + rearm)); // has it come back 8% from the furthest close?
+  const levels = (x) => steps.map((p) => x * (1 - s * p));
   const deeper = (a, b) => (s * a < s * b ? a : b);
 
   const signs = new Set(), starts = []; let armed = true, far = null;
@@ -44,14 +46,15 @@ function gauge(rows, { up = false, from, btc, regimes, tools }) {
   // what happened after day i. against and bounce are % moves of the gauge itself
   function after(i) {
     let worst = c[i], bounced = null; const L = levels(c[i]), reached = [i, null, null];
-    const end = Math.min(n - 1, i + WINDOW);
-    for (let j = i + 1; j <= end; j++) {
-      if (up ? c[j] <= c[i] * (1 - BOUNCE) : c[j] >= c[i] * (1 + BOUNCE)) { bounced = j; break; }
+    const until = X[i].t + WINDOW * DAY;
+    for (let j = i + 1; j < n && X[j].t <= until; j++) {
+      if (up ? c[j] <= c[i] * (1 - bounce) : c[j] >= c[i] * (1 + bounce)) { bounced = j; break; }
       worst = deeper(worst, c[j]);
       for (let k = 1; k < 3; k++) if (reached[k] == null && s * c[j] <= s * L[k]) reached[k] = j;
     }
-    const b0 = btc.get(X[i].t), b1 = btc.get(X[i].t + BTC_DAYS * DAY);
-    return { levels: L, reached: reached.map((j) => (j == null ? null : dayOf(X[j].t))), full: i + WINDOW < n, worst, against: (worst / c[i] - 1) * 100, bounced, btc: b0 && b1 ? (b1 / b0 - 1) * 100 : null };
+    let later = X[i].t + BTC_DAYS * DAY; if (sessions && later <= X[n - 1].t) while (!btc.has(later)) later -= DAY;
+    const b0 = btc.get(X[i].t), b1 = btc.get(later);
+    return { levels: L, reached: reached.map((j) => (j == null ? null : dayOf(X[j].t))), full: until <= X[n - 1].t, worst, against: (worst / c[i] - 1) * 100, bounced, btc: b0 && b1 ? (b1 / b0 - 1) * 100 : null };
   }
   const year = (i) => new Date(X[i].t * 1000).getUTCFullYear(), regime = (i) => regimes.get(X[i].t) || null;
   // the bounce rate counts only days whose 90 days have passed, so quick bounces of recent days do not flatter it
@@ -74,17 +77,17 @@ function gauge(rows, { up = false, from, btc, regimes, tools }) {
   if (!kept.length) throw new Error('A gauge has no dips');
   const dips = kept.map((i) => { const a = after(i);
     return { day: dayOf(X[i].t), year: year(i), regime: regime(i), value: c[i], levels: a.levels, reached: a.reached, worst: a.worst, against: a.against, bounced: a.bounced == null ? null : dayOf(X[a.bounced].t),
-      days: a.bounced == null ? null : a.bounced - i, open: a.bounced == null && !a.full, until: dayOf(X[i].t + WINDOW * DAY), btc: a.btc }; });
+      days: a.bounced == null ? null : (X[a.bounced].t - X[i].t) / DAY, open: a.bounced == null && !a.full, until: dayOf(X[i].t + WINDOW * DAY), btc: a.btc }; });
   const signDays = [...signs], years = [], last = dips[dips.length - 1], nx = nextSign();
   for (let y = from; y <= year(e); y++) years.push(summary(String(y), kept.filter((i) => year(i) === y)));
   years.push(summary('Total', kept));
   return {
-    up, rules: { rsi: up ? 100 - RSI_MAX : RSI_MAX, rearm_pct: REARM * 100, bounce_pct: BOUNCE * 100, window: WINDOW, btc_days: BTC_DAYS, from },
+    up, rules: { rsi: up ? 100 - RSI_MAX : RSI_MAX, rearm_pct: rearm * 100, bounce_pct: bounce * 100, window: WINDOW, btc_days: BTC_DAYS, from },
     now: { day: dayOf(X[e].t), value: c[e], rsi7: R.v[e], sma20: m20[e], sma200: m200[e], edge6: s * low6(e), k1: K[0], k2: K[1], k3: K[2], checks_met: K.filter(Boolean).length,
-      sign: signs.has(e), in_dip: !armed, over_at: armed ? null : far * (up ? 1 - REARM : 1 + REARM), next_sign: nx, last_sign: dayOf(X[signDays[signDays.length - 1]].t), dip_day: last.day, dip_regime: last.regime, regime: regime(e) },
-    levels: STEPS.map((p, k) => ({ level: k + 1, step_pct: p * 100, latest: last.levels[k], reached: last.reached[k], next: nx == null ? null : levels(nx)[k] })),
+      sign: signs.has(e), in_dip: !armed, over_at: armed ? null : far * (up ? 1 - rearm : 1 + rearm), next_sign: nx, last_sign: dayOf(X[signDays[signDays.length - 1]].t), dip_day: last.day, dip_regime: last.regime, regime: regime(e) },
+    levels: steps.map((p, k) => ({ level: k + 1, step_pct: p * 100, latest: last.levels[k], reached: last.reached[k], next: nx == null ? null : levels(nx)[k] })),
     dips, years, any: summary('Any day', all),
-    chart: X.slice(-365).map((r, k, a) => { const i = n - a.length + k; return { day: dayOf(r.t), close: c[i], sma200: m200[i], regime: regime(i), sign: signs.has(i) }; })
+    chart: X.filter((r) => r.t > X[e].t - 365 * DAY).map((r, k, a) => { const i = n - a.length + k; return { day: dayOf(r.t), close: c[i], sma200: m200[i], regime: regime(i), sign: signs.has(i) }; })
   };
 }
 module.exports = { gauge };

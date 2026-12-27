@@ -30,18 +30,20 @@ const START = Date.UTC(2016, 0, 1) / 1000; // the plan starts in 2018; two earli
 
 // rules: what differs from BTC's (study: claude/Dip Buy ETH SOL BNB Study.md). typical: full years that were not bear years.
 // market: the coin whose regime counts. watch: why the page shows and scores the signs but gives no buy plan. since: the day a watch-only coin's rules were set; signs from then on are the real test.
+// spike: also show the opposite of a dip, read from the coin's own closes by the gauge rules turned upside down (owner, 28 Dec 2026: dips and spikes for ETH and BNB, whatever the test said).
 const COINS = [
   { coin: 'BTC', market: 'BTC', rules: {}, typical: [2019, 2020, 2021, 2023, 2024, 2025] },
   { coin: 'SOL', market: 'BTC', rules: { FROM: 2021 }, typical: [2023, 2024, 2025] },
-  { coin: 'ETH', market: 'BTC', rules: { marketSign: true, STEPS: [0, 0.06, 0.12], REARM: 0.08, TARGET: 0.12 }, typical: [2019, 2020, 2021, 2023, 2024, 2025], since: '2026-12-23',
+  { coin: 'ETH', market: 'BTC', rules: { marketSign: true, STEPS: [0, 0.06, 0.12], REARM: 0.08, TARGET: 0.12 }, typical: [2019, 2020, 2021, 2023, 2024, 2025], since: '2026-12-23', spike: true,
     watch: "Buying ETH on BTC's sign gained 36% of one full amount in the 2024 to 2026 test (22 trades), but lost 17% when bought one day later. That is too fragile to trust." },
-  { coin: 'BNB', market: 'BTC', rules: { marketSign: true, TARGET: 0.15, MAX_DAYS: 180 }, typical: [2019, 2020, 2021, 2023, 2024, 2025], since: '2026-12-23',
+  { coin: 'BNB', market: 'BTC', rules: { marketSign: true, TARGET: 0.15, MAX_DAYS: 180 }, typical: [2019, 2020, 2021, 2023, 2024, 2025], since: '2026-12-23', spike: true,
     watch: "Buying BNB on BTC's sign gained 124% of one full amount in the 2024 to 2026 test (22 trades), but random days gained 83%. Much of it was BNB rising anyway." }
 ];
 // stock indexes: the same plan on trading days, with their own regime and sign. BTC's steps and target are cut to the S&P 500's daily moves, which are
 // about a third of BTC's (8, 16 and 10% become 3, 6 and 4%). Nothing else was tuned. study: fixed results to 24 Dec 2026 (claude/Dip Buy SP500 Study.md).
 const STOCKS = [
   { id: 'SPX', name: 'S&P 500', feed: 'SP_SPX', old: 'SP_DLY_SPX', rules: { sessions: true, FROM: 2006, STEPS: [0, 0.03, 0.06], TARGET: 0.04 }, typical: [2006, 2007, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2021, 2023, 2024, 2025],
+    spike: { steps: [0, 0.03, 0.06], rearm: 0.03, bounce: 0.04 },
     study: 'BTC\'s three checks, unchanged. On the S&P 500 their edge is small: the buys beat 69% of random-day buys in the same kind of market up to 2018, and 79% since. Bought one day late, that edge was gone. Much of the gain is the index rising over time.' }
 ];
 // market gauges: a dip sign only, never a buy. up: rises when crypto dips. parts: added together. from: the first year whose signs have the 230 days of history they need.
@@ -118,13 +120,21 @@ function reading(E, h, typical, price) {
     buy_average: quiet.reduce((a, y) => a + y.buys, 0) / quiet.length };
 }
 
+// the opposite of a dip on the same closes. Its "btc" column is the coin or index itself, 30 days later
+function spikes(h, opts) {
+  const { chart, ...s } = gauge(h, { up: true, btc: new Map(h.map((r) => [r.t, r.close])), ...opts });
+  return { ...s, signs: chart.filter((p) => p.sign).map((p) => p.day) };
+}
+
 function readStocks(DIP, rowsOf) {
   const stocks = {};
-  for (const { id, name, feed, rules, typical, study } of STOCKS) {
+  for (const { id, name, feed, rules, typical, study, spike } of STOCKS) {
     const daily = rowsOf(`tv/${feed}/1D`), h = rowsOf(`stock/${id}/1D`).filter((r) => r.t < daily[0].t).concat(daily), hourly = rowsOf(`tv/${feed}/1H`), last = hourly[hourly.length - 1], end = h[h.length - 1];
     // the last candle of a session is half an hour long: the one that starts 15:30 in New York, or on a short day the one that ends at the day's close
     const half = new Date(last.t * 1000).toLocaleTimeString('en-GB', { timeZone: 'America/New_York' }).startsWith('15:30') || (last.t - last.t % DAY === end.t && last.close === end.close);
-    stocks[id] = { name, index: true, market: id, watch: null, sign_from: id, since: null, study, ...reading(DIP.make(rules), h, typical, { price_now: last.close, price_t: last.t + (half ? H / 2 : H) }) };
+    const E = DIP.make(rules);
+    stocks[id] = { name, index: true, market: id, watch: null, sign_from: id, since: null, study, ...reading(E, h, typical, { price_now: last.close, price_t: last.t + (half ? H / 2 : H) }),
+      spike: spikes(h, { from: rules.FROM, regimes: E.regimes(h), tools: DIP, sessions: true, ...spike }) };
   }
   return stocks;
 }
@@ -139,12 +149,14 @@ function main() {
     return coin === 'BTC' ? rowsOf('tv/COINBASE_BTCUSD/1D').filter((r) => r.t >= START && r.t < daily[0].t).concat(daily) : daily;
   };
   const btc = history('BTC');
-  for (const { coin, market, rules, typical, watch, since } of COINS) {
-    const hourly = rowsOf(`binance/${coin}USDT/1H`), last = hourly[hourly.length - 1];
+  const regimes = DIP.regimes(btc);
+  for (const { coin, market, rules, typical, watch, since, spike } of COINS) {
+    const h = history(coin), hourly = rowsOf(`binance/${coin}USDT/1H`), last = hourly[hourly.length - 1];
     coins[coin] = { market, watch: watch || null, sign_from: rules.marketSign ? market : coin, since: since || null,
-      ...reading(DIP.make({ ...rules, market: market === coin ? null : btc }), history(coin), typical, { price_now: last.close, price_t: last.t + H }) };
+      ...reading(DIP.make({ ...rules, market: market === coin ? null : btc }), h, typical, { price_now: last.close, price_t: last.t + H }) };
+    if (spike) coins[coin].spike = spikes(h, { from: coins[coin].rules.from, regimes, tools: DIP });
   }
-  const signal = cut(btc, DIP.regimes(btc), 2018);
+  const signal = cut(btc, regimes, 2018);
   if (new Set(Object.values(coins).map((c) => c.now.day)).size > 1) throw new Error('The coins do not end on the same day');
 
   // a gauge problem must not hold back the coins and their alerts: the gauges keep their last good reading
