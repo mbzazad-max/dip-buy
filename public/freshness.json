@@ -1,85 +1,85 @@
 {
- "generated": "2026-12-27 17:10 UTC",
- "checked_at": 1798391435,
+ "generated": "2026-12-27 18:10 UTC",
+ "checked_at": 1798395019,
  "checks": [
   {
    "name": "BTC daily candle",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 27
   },
   {
    "name": "BTC hourly price",
-   "age_h": 0.18,
+   "age_h": 0.17,
    "limit_h": 3
   },
   {
    "name": "SOL daily candle",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 27
   },
   {
    "name": "SOL hourly price",
-   "age_h": 0.18,
+   "age_h": 0.17,
    "limit_h": 3
   },
   {
    "name": "ETH daily candle",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 27
   },
   {
    "name": "ETH hourly price",
-   "age_h": 0.18,
+   "age_h": 0.17,
    "limit_h": 3
   },
   {
    "name": "BNB daily candle",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 27
   },
   {
    "name": "BNB hourly price",
-   "age_h": 0.18,
+   "age_h": 0.17,
    "limit_h": 3
   },
   {
    "name": "TOTAL 4-hour candle",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 30
   },
   {
    "name": "TOTAL hourly value",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 30
   },
   {
    "name": "TOTAL2ES 4-hour candle",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 30
   },
   {
    "name": "TOTAL2ES hourly value",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 30
   },
   {
    "name": "USDT.D 4-hour candle",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 30
   },
   {
    "name": "USDT.D hourly value",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 30
   },
   {
    "name": "USDC.D 4-hour candle",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 30
   },
   {
    "name": "USDC.D hourly value",
-   "age_h": 17.18,
+   "age_h": 18.17,
    "limit_h": 30
   }
  ],
@@ -104,9 +104,9 @@
    "series": "binance/BTCUSDT/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798387200,
-   "last_close": 1798390800,
-   "rows": 2422
+   "built_from": 1798390800,
+   "last_close": 1798394400,
+   "rows": 2423
   },
   {
    "series": "binance/SOLUSDT/1D",
@@ -120,9 +120,9 @@
    "series": "binance/SOLUSDT/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798387200,
-   "last_close": 1798390800,
-   "rows": 2422
+   "built_from": 1798390800,
+   "last_close": 1798394400,
+   "rows": 2423
   },
   {
    "series": "binance/ETHUSDT/1D",
@@ -136,9 +136,9 @@
    "series": "binance/ETHUSDT/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798387200,
-   "last_close": 1798390800,
-   "rows": 2422
+   "built_from": 1798390800,
+   "last_close": 1798394400,
+   "rows": 2423
   },
   {
    "series": "binance/BNBUSDT/1D",
@@ -152,9 +152,9 @@
    "series": "binance/BNBUSDT/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798387200,
-   "last_close": 1798390800,
-   "rows": 2422
+   "built_from": 1798390800,
+   "last_close": 1798394400,
+   "rows": 2423
   },
   {
    "series": "tv/CRYPTOCAP_TOTAL/1D",
