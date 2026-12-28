@@ -42,11 +42,14 @@ const { coins, stocks, gauges, cut } = JSON.parse(file('data.json'));
     assert.strictEqual(doc.querySelectorAll('#years tbody tr').length, D.years.length);
     $('#more').click();
     assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, coin + ': every dip');
-    assert.strictEqual(!!D.spike, !!(D.watch || D.index), coin + ': a watch-only coin and a stock index show their spikes');
-    if (D.spike) {
+    assert(D.spike, coin + ': every coin and stock index shows its spikes');
+    {
       const S = D.spike, usd = (v) => (D.index ? '' : '$') + v.toLocaleString('en-US', { minimumFractionDigits: v < 1000 ? 2 : 0, maximumFractionDigits: v < 1000 ? 2 : 0 });
       assert.deepStrictEqual([...doc.querySelectorAll('#spikelevels tbody tr')].map((r) => r.children[1].textContent), S.levels.map((l) => usd(l.latest)), coin + ': 3 spike levels');
       assert(S.levels.every((l, k) => !k || l.latest > S.levels[k - 1].latest) && /not a proven time to sell/i.test($('#spikelevels').textContent) && (!D.watch || /not proven/i.test($('#now').textContent)), coin + ': levels go up, and the page says what the test found');
+      const on = S.now.sign || S.now.in_dip;
+      if (!D.watch) assert(/Spike: (new sign on|still in the spike of) /.test($('#now').textContent) === on && $('#now').textContent.includes('Spike: none now') === !on, coin + ': the headline says if a spike is running');
+      if (on && !D.now.sign) assert(/spike/i.test($(`.coins [data-id=${coin}]`).textContent), coin + ': so does its button');
       $('#spikemore').click();
       assert.strictEqual(doc.querySelectorAll('#spikerows tr').length, S.dips.length, coin + ': every spike');
       assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, coin + ': the two lists are separate');

@@ -5,7 +5,7 @@
    - Later signs in the same dip send nothing, except the first that counts as a buy after the market leaves bear.
    - Market gauges (owner, 24 Dec 2026): the first sign of each new dip, never a buy. The stablecoin gauges send two kinds:
      a spike (crypto is in a dip) and a dip of their own (g.dip, the gauge itself is falling).
-   - Spikes of ETH, BNB and the S&P 500 (owner, 28 Dec 2026): the first sign of each new spike on a coin's own closes, never a sell signal.
+   - Spikes of every coin and the S&P 500 (owner, 28 Dec 2026): the first sign of each new spike on a coin's own closes, never a sell signal.
    - The cut signal (owner, 24 Dec 2026): its own email when BTC's regime turns bear and when it leaves bear.
    - State (history/alerts.json): the last day checked, and one per gauge and per stock index, because those can arrive later than coins. Every day after it is checked, so a late build still reports its signs.
    The workflow opens a GitHub issue per email (build/send_alerts.sh) and GitHub emails it to the owner.

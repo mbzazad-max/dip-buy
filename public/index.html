@@ -70,7 +70,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
 <body>
 <div class="wrap">
 <h1>Dip Buy</h1>
-<p class="lede">Daily dips: read the market first, then buy in 3 parts. BTC, SOL and the S&amp;P 500 have a buy plan. ETH and BNB show dips and spikes, but their tests did not prove a buy plan. The market gauges show dips and spikes, never a buy sign.</p>
+<p class="lede">Daily dips: read the market first, then buy in 3 parts. BTC, SOL and the S&amp;P 500 have a buy plan. ETH and BNB are watch only, because their tests did not prove one. All five also show spikes, which are never a sell signal. The market gauges show dips and spikes, never a buy sign.</p>
 <div id="cut"></div>
 <p class="pick">Coins</p>
 <div class="coins" id="coins" role="group" aria-label="Coin"></div>
@@ -115,7 +115,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
 
   // does this day's sign mean a buy? never for a watch-only coin, or in a bear market
   function buys(regime) { return !D.watch && regime !== 'bear'; }
-  // a watch-only coin's running dip and spike: { dip: { day, fresh }, spike: { day, fresh } }, each missing when there is none
+  // the running dip and spike: { dip: { day, fresh }, spike: { day, fresh } }, each missing when there is none
   function coinSigns(c) {
     var n = c.now, s = c.spike && c.spike.now, out = {};
     if (n.sign || n.same_dip_until != null) out.dip = { day: n.dip_day, fresh: n.dip_day === n.day };
@@ -133,7 +133,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
     var v = verdict(n), closes = ms(n.day) + 2 * 864e5; // the candle after the last closed one ends here
     var k = D.market, m = ALL[k].now, q = D.sign_from, g = ALL[q].now, R = D.rules, act = buys(n.regime), us = D.index, td = us ? 'trading days' : 'days', N = called(C), K = called(k), Q = called(q), sp = coinSigns(D).spike;
     var extra = D.study || { BTC: 'These three matched 27 of the 30 best dips of 2024 to 2026. They also show up on dips that fall further, which is why the buy is split in 3.', SOL: 'These three matched 21 of the 30 best SOL dips of 2024 to 2026. They also show up on dips that fall further, which is why the buy is split in 3.' }[C] || q + '\'s sign did better for ' + C + ' than ' + C + '\'s own, both up to 2023 and in 2024 to 2026.';
-    return '<section class="card now" id="now" style="--c:' + v[1] + '"><b>' + v[0] + '</b>' + (D.watch ? '<p><strong>Watch only, not proven.</strong> ' + D.watch + '</p>' : '') + '<p>' + N + ' closed at <strong>' + cash(n.close) + '</strong> on ' + date(n.day) + (us ? ' (US market close)' : ' (UTC)') + ', with ' + n.points + ' of 3 regime points and ' + n.checks_met + ' of 3 ' + (q === C ? '' : Q + ' ') + (D.watch ? 'dip ' : '') + 'sign checks met.' + (us ? ' Spike: <strong>' + (sp ? (sp.fresh ? 'new sign on ' : 'still in the spike of ') + short(sp.day) : 'none now') + '</strong>.' : '') + '</p></section>' +
+    return '<section class="card now" id="now" style="--c:' + v[1] + '"><b>' + v[0] + '</b>' + (D.watch ? '<p><strong>Watch only, not proven.</strong> ' + D.watch + '</p>' : '') + '<p>' + N + ' closed at <strong>' + cash(n.close) + '</strong> on ' + date(n.day) + (us ? ' (US market close)' : ' (UTC)') + ', with ' + n.points + ' of 3 regime points and ' + n.checks_met + ' of 3 ' + (q === C ? '' : Q + ' ') + (D.watch ? 'dip ' : '') + 'sign checks met.' + (!D.watch ? ' Spike: <strong>' + (sp ? (sp.fresh ? 'new sign on ' : 'still in the spike of ') + short(sp.day) : 'none now') + '</strong>.' : '') + '</p></section>' +
       '<section class="tiles">' +
       tile(k === C ? 'Regime' : 'Regime, from ' + k, NAME[n.regime], 'since ' + date(n.regime_since), TONE[n.regime]) +
       tile((D.watch ? 'Dip sign' : 'Sign') + ' at the last close', n.sign ? (act || D.watch ? 'Yes' : 'Watch only') : 'No', 'last sign ' + date(n.last_sign), n.sign ? (act ? 'up' : 'dn') : '') +
@@ -334,7 +334,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
   function choose(id) {
     G = GAUGES[id] ? id : null; if (!G) C = ALL[id] ? id : 'BTC'; D = G ? GAUGES[G] : ALL[C]; all = false;
     var buttons = function (list) { return Object.keys(list).map(function (k) { var c = list[k], n = c.now, act = !c.watch && n.sign && n.size, s = coinSigns(c);
-      return button(k, !G && k === C, called(k), act ? 'up' : c.watch && (s.dip || s.spike) ? 'mx' : '', act ? 'Buy sign' : c.watch ? (s.dip && s.spike ? 'Dip ' + short(s.dip.day) + ', spike ' + short(s.spike.day) : s.dip ? 'Dip of ' + short(s.dip.day) : s.spike ? 'Spike of ' + short(s.spike.day) : 'No dip or spike') : !n.size ? (n.sign ? 'Bear, watch sign' : 'Bear, wait') : NAME[n.regime] + (s.spike ? ', spike ' + short(s.spike.day) : ', no sign')); }).join(''); };
+      return button(k, !G && k === C, called(k), act ? 'up' : c.watch && (s.dip || s.spike) ? 'mx' : '', act ? 'Buy sign' : c.watch ? (s.dip && s.spike ? 'Dip ' + short(s.dip.day) + ', spike ' + short(s.spike.day) : s.dip ? 'Dip of ' + short(s.dip.day) : s.spike ? 'Spike of ' + short(s.spike.day) : 'No dip or spike') : !n.size ? (n.sign ? 'Bear, watch sign' : s.spike ? 'Bear, spike ' + short(s.spike.day) : 'Bear, wait') : NAME[n.regime] + (s.spike ? ', spike ' + short(s.spike.day) : ', no sign')); }).join(''); };
     pick.innerHTML = buttons(COINS); pickS.innerHTML = buttons(STOCKS);
     document.getElementById('cut').hidden = !!D.index; // it is about crypto
     pickG.innerHTML = Object.keys(GAUGES).map(function (k) { var n = GAUGES[k].now; return button(k, k === G, GAUGES[k].name, n.sign || n.in_dip || (GAUGES[k].dip && GAUGES[k].dip.now.in_dip) ? 'mx' : '', line(GAUGES[k])); }).join('');

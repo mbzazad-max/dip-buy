@@ -30,13 +30,13 @@ const START = Date.UTC(2016, 0, 1) / 1000; // the plan starts in 2018; two earli
 
 // rules: what differs from BTC's (study: claude/Dip Buy ETH SOL BNB Study.md). typical: full years that were not bear years.
 // market: the coin whose regime counts. watch: why the page shows and scores the signs but gives no buy plan. since: the day a watch-only coin's rules were set; signs from then on are the real test.
-// spike: also show the opposite of a dip, read from the coin's own closes by the gauge rules turned upside down (owner, 28 Dec 2026: dips and spikes for ETH and BNB, whatever the test said).
+// Every coin also shows its spikes: the opposite of a dip, read from its own closes by the gauge rules turned upside down (owner, 28 Dec 2026: whatever the test said).
 const COINS = [
   { coin: 'BTC', market: 'BTC', rules: {}, typical: [2019, 2020, 2021, 2023, 2024, 2025] },
   { coin: 'SOL', market: 'BTC', rules: { FROM: 2021 }, typical: [2023, 2024, 2025] },
-  { coin: 'ETH', market: 'BTC', rules: { marketSign: true, STEPS: [0, 0.06, 0.12], REARM: 0.08, TARGET: 0.12 }, typical: [2019, 2020, 2021, 2023, 2024, 2025], since: '2026-12-23', spike: true,
+  { coin: 'ETH', market: 'BTC', rules: { marketSign: true, STEPS: [0, 0.06, 0.12], REARM: 0.08, TARGET: 0.12 }, typical: [2019, 2020, 2021, 2023, 2024, 2025], since: '2026-12-23',
     watch: "Buying ETH on BTC's sign gained 36% of one full amount in the 2024 to 2026 test (22 trades), but lost 17% when bought one day later. That is too fragile to trust." },
-  { coin: 'BNB', market: 'BTC', rules: { marketSign: true, TARGET: 0.15, MAX_DAYS: 180 }, typical: [2019, 2020, 2021, 2023, 2024, 2025], since: '2026-12-23', spike: true,
+  { coin: 'BNB', market: 'BTC', rules: { marketSign: true, TARGET: 0.15, MAX_DAYS: 180 }, typical: [2019, 2020, 2021, 2023, 2024, 2025], since: '2026-12-23',
     watch: "Buying BNB on BTC's sign gained 124% of one full amount in the 2024 to 2026 test (22 trades), but random days gained 83%. Much of it was BNB rising anyway." }
 ];
 // stock indexes: the same plan on trading days, with their own regime and sign. BTC's steps and target are cut to the S&P 500's daily moves, which are
@@ -150,11 +150,11 @@ function main() {
   };
   const btc = history('BTC');
   const regimes = DIP.regimes(btc);
-  for (const { coin, market, rules, typical, watch, since, spike } of COINS) {
+  for (const { coin, market, rules, typical, watch, since } of COINS) {
     const h = history(coin), hourly = rowsOf(`binance/${coin}USDT/1H`), last = hourly[hourly.length - 1];
     coins[coin] = { market, watch: watch || null, sign_from: rules.marketSign ? market : coin, since: since || null,
       ...reading(DIP.make({ ...rules, market: market === coin ? null : btc }), h, typical, { price_now: last.close, price_t: last.t + H }) };
-    if (spike) coins[coin].spike = spikes(h, { from: coins[coin].rules.from, regimes, tools: DIP });
+    coins[coin].spike = spikes(h, { from: coins[coin].rules.from, regimes, tools: DIP });
   }
   const signal = cut(btc, regimes, 2018);
   if (new Set(Object.values(coins).map((c) => c.now.day)).size > 1) throw new Error('The coins do not end on the same day');
