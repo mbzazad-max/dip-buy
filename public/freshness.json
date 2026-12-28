@@ -1,95 +1,95 @@
 {
- "generated": "2026-12-28 00:11 UTC",
- "checked_at": 1798416696,
+ "generated": "2026-12-28 02:00 UTC",
+ "checked_at": 1798423230,
  "checks": [
   {
    "name": "BTC daily candle",
-   "age_h": 0.19,
+   "age_h": 2.01,
    "limit_h": 27
   },
   {
    "name": "BTC hourly price",
-   "age_h": 0.19,
+   "age_h": 2.01,
    "limit_h": 3
   },
   {
    "name": "SOL daily candle",
-   "age_h": 0.19,
+   "age_h": 2.01,
    "limit_h": 27
   },
   {
    "name": "SOL hourly price",
-   "age_h": 0.19,
+   "age_h": 2.01,
    "limit_h": 3
   },
   {
    "name": "ETH daily candle",
-   "age_h": 0.19,
+   "age_h": 2.01,
    "limit_h": 27
   },
   {
    "name": "ETH hourly price",
-   "age_h": 0.19,
+   "age_h": 2.01,
    "limit_h": 3
   },
   {
    "name": "BNB daily candle",
-   "age_h": 0.19,
+   "age_h": 2.01,
    "limit_h": 27
   },
   {
    "name": "BNB hourly price",
-   "age_h": 0.19,
+   "age_h": 2.01,
    "limit_h": 3
   },
   {
    "name": "S&P 500 daily candle",
-   "age_h": 72.19,
+   "age_h": 74.01,
    "limit_h": 108
   },
   {
    "name": "S&P 500 hourly price",
-   "age_h": 77.69,
+   "age_h": 79.51,
    "limit_h": 108
   },
   {
    "name": "TOTAL 4-hour candle",
-   "age_h": 24.19,
+   "age_h": 2.01,
    "limit_h": 30
   },
   {
    "name": "TOTAL hourly value",
-   "age_h": 24.19,
+   "age_h": 2.01,
    "limit_h": 30
   },
   {
    "name": "TOTAL2ES 4-hour candle",
-   "age_h": 24.19,
+   "age_h": 2.01,
    "limit_h": 30
   },
   {
    "name": "TOTAL2ES hourly value",
-   "age_h": 24.19,
+   "age_h": 2.01,
    "limit_h": 30
   },
   {
    "name": "USDT.D 4-hour candle",
-   "age_h": 24.19,
+   "age_h": 2.01,
    "limit_h": 30
   },
   {
    "name": "USDT.D hourly value",
-   "age_h": 24.19,
+   "age_h": 2.01,
    "limit_h": 30
   },
   {
    "name": "USDC.D 4-hour candle",
-   "age_h": 24.19,
+   "age_h": 2.01,
    "limit_h": 30
   },
   {
    "name": "USDC.D hourly value",
-   "age_h": 24.19,
+   "age_h": 2.01,
    "limit_h": 30
   }
  ],
@@ -202,17 +202,17 @@
    "series": "tv/CRYPTOCAP_TOTAL/4H",
    "tf": "4H",
    "period_s": 14400,
-   "built_from": 1798315200,
-   "last_close": 1798329600,
-   "rows": 5269
+   "built_from": 1798401600,
+   "last_close": 1798416000,
+   "rows": 5275
   },
   {
    "series": "tv/CRYPTOCAP_TOTAL/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798326000,
-   "last_close": 1798329600,
-   "rows": 2904
+   "built_from": 1798412400,
+   "last_close": 1798416000,
+   "rows": 2928
   },
   {
    "series": "tv/CRYPTOCAP_TOTAL2ES/1D",
@@ -226,17 +226,17 @@
    "series": "tv/CRYPTOCAP_TOTAL2ES/4H",
    "tf": "4H",
    "period_s": 14400,
-   "built_from": 1798315200,
-   "last_close": 1798329600,
-   "rows": 5270
+   "built_from": 1798401600,
+   "last_close": 1798416000,
+   "rows": 5276
   },
   {
    "series": "tv/CRYPTOCAP_TOTAL2ES/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798326000,
-   "last_close": 1798329600,
-   "rows": 2904
+   "built_from": 1798412400,
+   "last_close": 1798416000,
+   "rows": 2928
   },
   {
    "series": "tv/CRYPTOCAP_USDT.D/1D",
@@ -250,17 +250,17 @@
    "series": "tv/CRYPTOCAP_USDT.D/4H",
    "tf": "4H",
    "period_s": 14400,
-   "built_from": 1798315200,
-   "last_close": 1798329600,
-   "rows": 6546
+   "built_from": 1798401600,
+   "last_close": 1798416000,
+   "rows": 6552
   },
   {
    "series": "tv/CRYPTOCAP_USDT.D/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798326000,
-   "last_close": 1798329600,
-   "rows": 2808
+   "built_from": 1798412400,
+   "last_close": 1798416000,
+   "rows": 2832
   },
   {
    "series": "tv/CRYPTOCAP_USDC.D/1D",
@@ -274,17 +274,17 @@
    "series": "tv/CRYPTOCAP_USDC.D/4H",
    "tf": "4H",
    "period_s": 14400,
-   "built_from": 1798315200,
-   "last_close": 1798329600,
-   "rows": 2160
+   "built_from": 1798401600,
+   "last_close": 1798416000,
+   "rows": 2166
   },
   {
    "series": "tv/CRYPTOCAP_USDC.D/1H",
    "tf": "1H",
    "period_s": 3600,
-   "built_from": 1798326000,
-   "last_close": 1798329600,
-   "rows": 2808
+   "built_from": 1798412400,
+   "last_close": 1798416000,
+   "rows": 2832
   }
  ]
 }
