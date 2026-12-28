@@ -59,7 +59,7 @@ const INPUTS = [{ id: 'tv/COINBASE_BTCUSD/1D', tf: '1D', period_s: DAY, frozen: 
   { id: `binance/${coin}USDT/1D`, tf: '1D', period_s: DAY, name: coin + ' daily candle', limit_h: 27 },
   { id: `binance/${coin}USDT/1H`, tf: '1H', period_s: H, name: coin + ' hourly price', limit_h: 3 }
 ]), ...STOCKS.map(({ id, name, feed, old }) => [
-  { id: `stock/${id}/1D`, file: `${old}, 1D_all.csv`, tf: '1D', period_s: DAY, frozen: true, stock: true },
+  { id: `stock/${id}/1D`, file: `${old}, 1D_all.csv`, tf: '1D', period_s: DAY, stock: true },
   { id: `tv/${feed}/1D`, tf: '1D', period_s: DAY, name: name + ' daily candle', limit_h: 108, stock: true }, // a long weekend is 100 hours
   { id: `tv/${feed}/1H`, tf: '1H', period_s: H, name: name + ' hourly price', limit_h: 108, stock: true }
 ]), ...TV.map((sym) => [
@@ -168,25 +168,30 @@ function main() {
   }
 
   // the same for the stock indexes
-  let stocks;
+  let stocks; const kept = [];
   try { if (stockError) throw stockError; stocks = readStocks(DIP, rowsOf); } catch (e) {
     console.log(`::warning::${e.message}. The stock indexes keep their last good reading.`); stocks = (old && old.stocks) || {};
+    kept.push(...STOCKS.map(({ id, name }) => ({ id, why: `${name}: ${e.message}` })));
   }
 
   const rules = fs.readFileSync(path.join(ROOT, 'reference/engine.js')) + fs.readFileSync(path.join(ROOT, 'reference/gauges.js')) + fs.readFileSync(path.join(ROOT, 'reference/regime.js')) + fs.readFileSync(__filename);
   const sig = crypto.createHash('sha1').update(rules + JSON.stringify({ coins, stocks, cut: signal, gauges })).digest('hex');
   if (!args.includes('--force') && old && old.sig === sig) { console.log('No input changed. Nothing to do.'); return; }
 
-  const series = INPUTS.map((inp, i) => {
+  const all = INPUTS.map((inp, i) => {
     const rows = data[i];
     if (!rows) return { series: inp.id, tf: inp.tf, period_s: inp.period_s, built_from: null, last_close: null, rows: 0 };
     const end = rows[rows.length - 1].t;
     return { series: inp.id, tf: inp.tf, period_s: inp.period_s, built_from: end, last_close: end + inp.period_s, ...(inp.frozen ? { frozen: true } : { rows: rows.length }) };
   });
-  const checks = INPUTS.map((inp, i) => ({ name: inp.name, age_h: series[i].last_close == null ? null : +((NOW - series[i].last_close) / H).toFixed(2), limit_h: inp.limit_h })).filter((c) => c.name);
+  // Market-Data's check looks up every entry of `series` in Market-Data, so files from another repo are listed apart, under `other_sources`.
+  // `kept` tells the same check that a page is on its last good reading, even when Market-Data itself is current
+  const series = all.filter((_, i) => !INPUTS[i].file);
+  const other_sources = INPUTS.flatMap((inp, i) => (inp.file ? [{ id: inp.id, repo: 'mbzazad-max/stock-data', file: inp.file, use: 'only the days before Market-Data starts', last_close: all[i].last_close }] : []));
+  const checks = INPUTS.map((inp, i) => ({ name: inp.name, age_h: all[i].last_close == null ? null : +((NOW - all[i].last_close) / H).toFixed(2), limit_h: inp.limit_h })).filter((c) => c.name);
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ sig, generated: NOW, coins, stocks, cut: signal, gauges }));
-  fs.writeFileSync(path.join(OUT, 'freshness.json'), JSON.stringify({ generated: new Date(NOW * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' UTC', checked_at: NOW, checks, series }, null, 1));
+  fs.writeFileSync(path.join(OUT, 'freshness.json'), JSON.stringify({ generated: new Date(NOW * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' UTC', checked_at: NOW, checks, series, other_sources, ...(kept.length ? { kept } : {}) }, null, 1));
   for (const [k, { now, dips }] of Object.entries({ ...coins, ...stocks })) console.log(`Built ${k}: ${now.day} close ${now.close}, ${now.regime} (${now.points} of 3), sign ${now.sign ? 'yes' : 'no'}, ${dips.length} dips.`);
   console.log(`Built the cut signal: ${signal.on ? 'on' : 'off'} since ${signal.since}.`);
   for (const g of Object.values(gauges)) console.log(`Built ${g.name}: ${g.now.day} ${g.now.value}, sign ${g.now.sign ? 'yes' : 'no'} (${g.now.checks_met} of 3), ${g.dips.length} dips.` + (g.dip ? ` Its own dip: sign ${g.dip.now.sign ? 'yes' : 'no'} (${g.dip.now.checks_met} of 3), ${g.dip.dips.length} dips.` : ''));

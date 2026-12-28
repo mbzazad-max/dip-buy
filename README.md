@@ -42,7 +42,7 @@ TOTAL, TOTAL2ES, USDT.D and USDT.D + USDC.D (`#total`, `#total2es`, `#usdtd`, `#
 ## Data
 Market-Data `binance/BTCUSDT/1D`, with `tv/COINBASE_BTCUSD/1D` before 17 Aug 2017, and `binance/BTCUSDT/1H` for "BTC now" only. SOL, ETH and BNB use their own `binance/<coin>USDT` 1D and 1H.
 
-S&P 500: `tv/SP_SPX/1D` and `1H`, with the public repo stock-data's `SP_DLY_SPX, 1D_all.csv` before 2 Dec 2010. If either cannot be read, it keeps its last good reading and the coins still update.
+S&P 500: `tv/SP_SPX/1D` and `1H`, with the public repo stock-data's `SP_DLY_SPX, 1D_all.csv` before 2 Dec 2010. If either cannot be read, it keeps its last good reading and the coins still update. `freshness.json` lists the stock-data file under `other_sources`, because Market-Data's Check dashboards looks up everything in `series`, and a kept reading under `kept`, which that check flags.
 
 Gauges: `tv/CRYPTOCAP_<gauge>/1D` (history), later days from closed 4H candles (20:00 UTC close), and 1H for "now" only. They are uploaded from the owner's PC, so they can lag the coins. If they cannot be read, they keep their last good reading and the coins still update. TOTAL2ES has 18 missing days (2020, 2022): each repeats the close before it and is never a sign.
 
