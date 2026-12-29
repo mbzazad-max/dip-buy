@@ -1,0 +1,34 @@
+name: BTC zone alert email
+# Sends one email about a buy or sell zone of the BTC outlook and BTC waves tabs (Weekly crypto note page).
+# Started by the home site's Worker (private repo dashboards, worker/zones.js), which checks the BTC price every 10 minutes.
+# The issue mentions the owner, so GitHub emails it. The Worker reads these issues (label btc-zones) to know what was already sent:
+# keep them, and keep the label. Closing one is fine.
+on:
+  workflow_dispatch:
+    inputs:
+      title: { description: 'Email subject', required: true }
+      body: { description: 'Email text', required: true }
+permissions:
+  issues: write
+concurrency:
+  group: btc-zones
+  cancel-in-progress: false
+jobs:
+  email:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open the issue (GitHub sends the email)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ inputs.title }}
+          BODY: ${{ inputs.body }}
+        run: |
+          gh label create btc-zones --repo "$GITHUB_REPOSITORY" --color 0e8a16 --description "BTC outlook and BTC waves zone emails" 2>/dev/null || true
+          printf '%s\n\n@mbzazad-max\n' "$BODY" > /tmp/body.md
+          for try in 1 2 3; do
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file /tmp/body.md --label btc-zones && exit 0
+            sleep $((try * 5))
+          done
+          echo "::error::Could not send the alert: $TITLE"; exit 1
