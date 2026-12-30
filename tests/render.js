@@ -7,6 +7,8 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const PUB = path.join(__dirname, '../public');
 const file = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
 const { coins, stocks, gauges, cut } = JSON.parse(file('data.json'));
+// Market-Data's Check dashboards looks up every series, so only its own names may be listed there
+assert.deepStrictEqual(JSON.parse(file('freshness.json')).series.filter((s) => !/^(binance|tv)\//.test(s.series)), [], 'a file from another repo goes under other_sources');
 
 (async () => {
   const errors = [], vc = new VirtualConsole();
