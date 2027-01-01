@@ -1,6 +1,6 @@
 # Dip Buy
 
-Daily dip plan and spikes for BTC, SOL and the S&P 500, dips and spikes for ETH and BNB (watch only), and dip signs for four market gauges, at https://dashboards.mbzazad.workers.dev/dip-buy/ (owner-only, behind the home site's Cloudflare Access).
+Daily dip plan and spikes for BTC, SOL and the S&P 500, dips and spikes for ETH, BNB, gold and silver (watch only), and dip signs for four market gauges, at https://dashboards.mbzazad.workers.dev/dip-buy/ (owner-only, behind the home site's Cloudflare Access).
 
 ## Rules (`reference/engine.js`, checked against `SHA256SUMS` on every build)
 - **Regime**, 1 point each: close above the 200-day SMA; that SMA higher than 30 days ago; BTC up for the year. 3 = bull (full amount), 2 = mixed (half), 0 or 1 = bear (signs are watch only).
@@ -31,6 +31,12 @@ A separate dip needs an 8% recovery, on BTC's closes where the sign is BTC's. Wa
 - The sign's edge over random days is small; the page says so. Study: `claude/Dip Buy SP500 Study.md` in the project files.
 - Its close arrives hours after the coins' day, so `history/alerts.json` keeps its own last day under `stocks`. The crypto cut signal is hidden on its page.
 
+### Gold and silver (`METALS` in `build/build.js`, `metals` in data.json, `#gold`, `#silver`)
+- **Watch only.** Each has its own regime and sign, by BTC's rules on trading days. Levels at the sign, -3% and -6% for gold (test target +4%), -5% and -10% for silver (+6%), 90 calendar days; a new dip after a 3% or 5% recovery. These are BTC's steps cut to each metal's daily moves, not tuned.
+- Spikes by the same gauge rules, with the same steps going up.
+- The bar for a buy plan was set before the test: ahead of random days in 2001-08, 2009-18 and 2019-26, and still a gain one day late. Neither passed. Study: `claude/Dip Buy Gold Silver Study.md` in the project files.
+- Daily candles only, so there is no "price now". A day closes at 17:00 New York. Their last checked day is kept under `stocks` in `history/alerts.json`.
+
 ### Market gauges (`reference/gauges.js`, `GAUGES` in `build/build.js`)
 TOTAL, TOTAL2ES, USDT.D and USDT.D + USDC.D (`#total`, `#total2es`, `#usdtd`, `#usdtusdc`). They say "crypto is in a dip" and are never a buy sign: no buy levels.
 - **Stablecoin gauges have two readings.** A spike (a high, crypto is in a dip) means money is moving into stablecoins. Their own dip (`dip` in data.json) uses the same rules the normal way up, with 3 levels going down. Both send emails. The two can overlap because each lasts until an 8% move back.
@@ -47,6 +53,8 @@ Market-Data `binance/BTCUSDT/1D`, with `tv/COINBASE_BTCUSD/1D` before 17 Aug 201
 
 S&P 500: `tv/SP_SPX/1D` and `1H`, with the public repo stock-data's `SP_DLY_SPX, 1D_all.csv` before 2 Dec 2010. If either cannot be read, it keeps its last good reading and the coins still update. `freshness.json` lists the stock-data file under `other_sources`, because Market-Data's Check dashboards looks up everything in `series`, and a kept reading under `kept`, which that check flags.
 
+Gold and silver: `tv/TVC_GOLD/1D` and `tv/TVC_SILVER/1D` (TradingView TVC:GOLD and TVC:SILVER from 2008, signs from 2009). The owner's PC uploads new days to Market-Data once a day, and its import starts this build. If either cannot be read, both keep their last good reading and the rest still updates.
+
 Gauges: `tv/CRYPTOCAP_<gauge>/1D` (history), later days from closed 4H candles (20:00 UTC close), and 1H for "now" only. They are uploaded from the owner's PC, so they can lag the coins. If they cannot be read, they keep their last good reading and the coins still update. TOTAL2ES has 18 missing days (2020, 2022): each repeats the close before it and is never a sign.
 
 - `node build/build.js <market-data dir> [--stocks=<stock-data dir>] [--force]` writes `public/data.json` and `public/freshness.json`. It skips when no input changed, and a failure keeps the last good data.
@@ -58,7 +66,7 @@ Gauges: `tv/CRYPTOCAP_<gauge>/1D` (history), later days from closed 4H candles (
 
 ## Alert emails (`build/alerts.js`)
 - One email per new dip sign on a closed day, all coins together. The workflow opens a GitHub issue that mentions the owner, and GitHub emails it.
-- BTC, SOL and the S&P 500 in a bull or mixed market: "BUY SIGN" with the three buy prices. ETH, BNB and any coin in a bear market: "Watch only, not a buy".
+- BTC, SOL and the S&P 500 in a bull or mixed market: "BUY SIGN" with the three buy prices. ETH, BNB, gold, silver and any coin in a bear market: "Watch only, not a buy".
 - Later signs in the same dip send nothing, except the first one that counts as a buy after the market leaves bear.
 - Coin and S&P 500 spikes: the first sign of each new spike, "Spike sign, not a sell signal", in the same email as other signs.
 - Market gauges: the first sign of each new dip on any of the four, in the same email as the coins when both are new. It reads "Crypto dip sign, not a buy". The stablecoin gauges email on a spike and on their own dip ("Stablecoin dip sign, not a buy").

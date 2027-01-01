@@ -59,7 +59,7 @@ tr.here td{font-weight:700}
 .coins span{display:block;color:var(--mute);font-size:12.5px;line-height:1.3}
 .coins .up{color:var(--up)}
 .coins button:focus-visible{outline:2px solid var(--up);outline-offset:2px}
-@media (max-width:480px){.coins button{padding:8px}#gauges,#stocks{grid-template-columns:1fr 1fr}}
+@media (max-width:480px){.coins button{padding:8px}#gauges,#stocks,#metals{grid-template-columns:1fr 1fr}}
 .more{font:600 14px Inter,system-ui,sans-serif;align-self:flex-start;min-height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
 .more:focus-visible,summary:focus-visible{outline:2px solid var(--up);outline-offset:2px}
 details.card{display:block}
@@ -71,12 +71,14 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
 <body>
 <div class="wrap">
 <h1>Dip Buy</h1>
-<p class="lede">Daily dips: read the market first, then buy in 3 parts. BTC, SOL and the S&amp;P 500 have a buy plan. ETH and BNB are watch only, because their tests did not prove one. All five also show spikes, which are never a sell signal. The market gauges show dips and spikes, never a buy sign.</p>
+<p class="lede">Daily dips: read the market first, then buy in 3 parts. BTC, SOL and the S&amp;P 500 have a buy plan. ETH, BNB, gold and silver are watch only, because their tests did not prove one. All seven also show spikes, which are never a sell signal. The market gauges show dips and spikes, never a buy sign.</p>
 <div id="cut"></div>
 <p class="pick">Coins</p>
 <div class="coins" id="coins" role="group" aria-label="Coin"></div>
 <p class="pick">Stocks</p>
 <div class="coins" id="stocks" role="group" aria-label="Stock index"></div>
+<p class="pick">Metals</p>
+<div class="coins" id="metals" role="group" aria-label="Metal"></div>
 <p class="pick">Market gauges</p>
 <div class="coins" id="gauges" role="group" aria-label="Market gauge"></div>
 <div id="app"><p class="lede">Loading…</p></div>
@@ -84,7 +86,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
 <script>
 (function () {
   'use strict';
-  var app = document.getElementById('app'), pick = document.getElementById('coins'), pickS = document.getElementById('stocks'), pickG = document.getElementById('gauges'), CUT, COINS, STOCKS, ALL, GAUGES, G = null, C = 'BTC', D, all = false;
+  var app = document.getElementById('app'), pick = document.getElementById('coins'), pickS = document.getElementById('stocks'), pickM = document.getElementById('metals'), pickG = document.getElementById('gauges'), CUT, COINS, STOCKS, METALS, ALL, GAUGES, G = null, C = 'BTC', D, all = false;
   var NAME = { bull: 'Bull', mixed: 'Mixed', bear: 'Bear' }, TONE = { bull: 'up', mixed: 'mx', bear: 'dn' }, INK = { bull: 'var(--up)', mixed: 'var(--warn)', bear: 'var(--dn)' };
   var usd = function (v) { var dp = v < 1000 ? 2 : 0; return '$' + v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }); };
   // the S&P 500 is counted in points, not dollars, and trades on US market days
@@ -132,14 +134,15 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
   }
   function today(n) {
     var v = verdict(n), closes = ms(n.day) + 2 * 864e5; // the candle after the last closed one ends here
-    var k = D.market, m = ALL[k].now, q = D.sign_from, g = ALL[q].now, R = D.rules, act = buys(n.regime), us = D.index, td = us ? 'trading days' : 'days', N = called(C), K = called(k), Q = called(q), sp = coinSigns(D).spike;
+    var k = D.market, m = ALL[k].now, q = D.sign_from, g = ALL[q].now, R = D.rules, act = buys(n.regime), us = D.index || D.metal, td = us ? 'trading days' : 'days', N = called(C), K = called(k), Q = called(q), sp = coinSigns(D).spike;
     var extra = D.study || { BTC: 'These three matched 27 of the 30 best dips of 2024 to 2026. They also show up on dips that fall further, which is why the buy is split in 3.', SOL: 'These three matched 21 of the 30 best SOL dips of 2024 to 2026. They also show up on dips that fall further, which is why the buy is split in 3.' }[C] || q + '\'s sign did better for ' + C + ' than ' + C + '\'s own, both up to 2023 and in 2024 to 2026.';
-    return '<section class="card now" id="now" style="--c:' + v[1] + '"><b>' + v[0] + '</b>' + (D.watch ? '<p><strong>Watch only, not proven.</strong> ' + D.watch + '</p>' : '') + '<p>' + N + ' closed at <strong>' + cash(n.close) + '</strong> on ' + date(n.day) + (us ? ' (US market close)' : ' (UTC)') + ', with ' + n.points + ' of 3 regime points and ' + n.checks_met + ' of 3 ' + (q === C ? '' : Q + ' ') + (D.watch ? 'dip ' : '') + 'sign checks met.' + (!D.watch ? ' Spike: <strong>' + (sp ? (sp.fresh ? 'new sign on ' : 'still in the spike of ') + short(sp.day) : 'none now') + '</strong>.' : '') + '</p></section>' +
+    return '<section class="card now" id="now" style="--c:' + v[1] + '"><b>' + v[0] + '</b>' + (D.watch ? '<p><strong>Watch only, not proven.</strong> ' + D.watch + '</p>' : '') + '<p>' + N + ' closed at <strong>' + cash(n.close) + '</strong> on ' + date(n.day) + (D.index ? ' (US market close)' : D.metal ? ' (New York close)' : ' (UTC)') + ', with ' + n.points + ' of 3 regime points and ' + n.checks_met + ' of 3 ' + (q === C ? '' : Q + ' ') + (D.watch ? 'dip ' : '') + 'sign checks met.' + (!D.watch ? ' Spike: <strong>' + (sp ? (sp.fresh ? 'new sign on ' : 'still in the spike of ') + short(sp.day) : 'none now') + '</strong>.' : '') + '</p></section>' +
       '<section class="tiles">' +
       tile(k === C ? 'Regime' : 'Regime, from ' + k, NAME[n.regime], 'since ' + date(n.regime_since), TONE[n.regime]) +
       tile((D.watch ? 'Dip sign' : 'Sign') + ' at the last close', n.sign ? (act || D.watch ? 'Yes' : 'Watch only') : 'No', 'last sign ' + date(n.last_sign), n.sign ? (act ? 'up' : 'dn') : '') +
-      tile('Next ' + (D.watch ? 'dip ' : '') + 'sign needs a ' + (q === C ? '' : q + ' ') + 'close at or under', n.next_sign_below == null ? '–' : cash(n.next_sign_below), us ? 'at the next US close, 16:00 New York' : 'candle closes ' + sydney(closes)) +
-      tile(N + ' now', cash(n.price_now), 'at ' + sydney(n.price_t * 1000)) + '</section>' +
+      tile('Next ' + (D.watch ? 'dip ' : '') + 'sign needs a ' + (q === C ? '' : q + ' ') + 'close at or under', n.next_sign_below == null ? '–' : cash(n.next_sign_below), us ? 'at the next ' + (D.metal ? 'daily close, 17:00' : 'US close, 16:00') + ' New York' : 'candle closes ' + sydney(closes)) +
+      // the metals have daily candles only, so no price now
+      (D.metal ? tile('Dip is over at a close of', n.same_dip_until == null ? '–' : cash(n.same_dip_until), n.same_dip_until == null ? 'no dip is running' : 'or higher, ' + signed((n.same_dip_until / n.close - 1) * 100, 1) + ' from the last close') : tile(N + ' now', cash(n.price_now), 'at ' + sydney(n.price_t * 1000))) + '</section>' +
       '<div class="two"><section class="card" id="regime"><h2>Regime: how is the ' + (k === C ? '' : k + ' ') + 'market?</h2><ul class="list">' +
       item(m.p1, K + ' close above its 200-day SMA', cash(m.close) + ' against ' + cash(m.sma200)) +
       item(m.p2, '200-day SMA higher than 30 ' + td + ' ago', cash(m.sma200) + ' against ' + cash(m.sma200_30d_ago)) +
@@ -170,15 +173,15 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
   }
   // a watch-only coin: how deep the dip is, and how high the spike. Neither is a price to trade at
   function dipLevels(n, L) {
-    var R = D.rules, q = D.sign_from;
+    var R = D.rules, q = called(D.sign_from), N = called(C), mine = D.sign_from === C;
     return '<section class="card" id="levels"><h2>The 3 dip levels</h2><p>Latest dip sign: <strong>' + date(n.dip_day) + '</strong>, <strong class="' + TONE[n.dip_regime] + '">' + NAME[n.dip_regime].toLowerCase() + ' market</strong>.' + (n.same_dip_until == null ? ' That dip is over.' : ' The dip counts as over after ' + q + ' closes at or above ' + cash(n.same_dip_until) + '.') + '</p>' + passed(L, cash, false, true) + '<div class="scroll"><table><thead><tr><th>Level</th><th>Latest sign</th><th>Reached</th></tr></thead><tbody>' +
       L.map(function (l) { return '<tr><td>' + l.buy + (l.below_pct ? ', −' + l.below_pct + '%' : ', at the close') + '</td><td>' + cash(l.latest) + '</td><td>' + (l.reached ? short(l.reached) : 'not yet') + '</td></tr>'; }).join('') +
-      '</tbody></table></div><p class="note">' + C + '\'s close on the day ' + q + ' gave the sign, then ' + R.steps_pct[1] + '% and ' + R.steps_pct[2] + '% under it. A level counts as reached when the price touches it before a ' + R.target_pct + '% rise. These are the levels the test used, and the test did not prove them.' + (n.next_sign_below == null ? '' : ' The next sign needs a ' + q + ' close at or under ' + cash(n.next_sign_below) + ', and the new levels start from ' + C + '\'s close that day.') + '</p></section>';
+      '</tbody></table></div><p class="note">' + (mine ? 'The sign\'s close' : N + '\'s close on the day ' + q + ' gave the sign') + ', then ' + R.steps_pct[1] + '% and ' + R.steps_pct[2] + '% under it. A level counts as reached when the price touches it before a ' + R.target_pct + '% rise. These are the levels the test used, and the test did not prove them.' + (n.next_sign_below == null ? '' : ' The next sign needs a ' + q + ' close at or under ' + cash(n.next_sign_below) + ', and the new levels start from ' + (mine ? 'that close.' : N + '\'s close that day.')) + '</p></section>';
   }
   function spikeLevels(S) {
     var N = called(C), n = S.now, R = S.rules, t = S.years[S.years.length - 1], pct = function (k) { return Math.round(100 * t.reached[k] / t.counted) + '%'; };
     return '<section class="card" id="spikelevels"><h2>The 3 spike levels</h2><p>Latest spike sign: <strong>' + date(n.dip_day) + '</strong>, <strong class="' + TONE[n.dip_regime] + '">' + NAME[n.dip_regime].toLowerCase() + ' market</strong>.' + (n.in_dip ? ' The spike counts as over after ' + N + ' closes at or under ' + cash(n.over_at) + '.' : ' That spike is over.') + '</p>' +
-      '<p>At the last close, ' + n.checks_met + ' of 3 spike checks met: highest close in 7 ' + (D.index ? 'trading ' : '') + 'days ' + met(n.k1) + ', RSI(7) over ' + R.rsi + ' ' + met(n.k2) + ', close over the 20-day SMA ' + met(n.k3) + '.</p>' + passed(S.levels, cash, true) + '<div class="scroll"><table><thead><tr><th>Level</th><th>Latest sign</th><th>Reached</th><th>Next sign, at least</th></tr></thead><tbody>' +
+      '<p>At the last close, ' + n.checks_met + ' of 3 spike checks met: highest close in 7 ' + (D.index || D.metal ? 'trading ' : '') + 'days ' + met(n.k1) + ', RSI(7) over ' + R.rsi + ' ' + met(n.k2) + ', close over the 20-day SMA ' + met(n.k3) + '.</p>' + passed(S.levels, cash, true) + '<div class="scroll"><table><thead><tr><th>Level</th><th>Latest sign</th><th>Reached</th><th>Next sign, at least</th></tr></thead><tbody>' +
       S.levels.map(function (l) { return '<tr><td>' + l.level + (l.step_pct ? ', +' + l.step_pct + '%' : ', at the close') + '</td><td>' + cash(l.latest) + '</td><td>' + (l.reached ? short(l.reached) : 'not yet') + '</td><td>' + (l.next == null ? '–' : cash(l.next)) + '</td></tr>'; }).join('') +
       '</tbody></table></div><p class="note">The dip checks turned upside down, on ' + N + '\'s own closes. Levels are the sign\'s close, then ' + S.levels[1].step_pct + '% and ' + S.levels[2].step_pct + '% above it, reached on a daily close. Of past spikes, ' + pct(0) + ' reached level 2 and ' + pct(1) + ' reached level 3.</p>' +
       '<p><strong>Not a proven time to sell.</strong> After a spike sign, ' + N + ' fell ' + R.bounce_pct + '% within ' + R.window + ' days ' + share(t) + ' of the time, against ' + share(S.any) + ' from any day at all.</p></section>';
@@ -204,10 +207,10 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
         'A new dip counts as separate once ' + (D.sign_from === C ? 'a day' : D.sign_from) + ' has closed ' + R.rearm_pct + '% above the lowest close since the last sign.',
         'One at a time means no new buy until the last trade has closed. It can start on any sign day, not only the first of a dip.',
         'On a day that fills a buy level, the target counts only if the close reaches it. Trades still open are counted at the last close.',
-        'Regime, sign and results use closed daily candles only' + (D.index ? '' : ' (00:00 UTC)') + '. "' + called(C) + ' now" is the last closed hour and changes none of them.',
-        D.index ? 'Averages, RSI and the 7-day low count trading days. The ' + R.max_days + '-day limit counts calendar days, and sells at the first close on or after it.' : '',
-        D.index ? 'Prices are TradingView SP:SPX, in index points and without dividends. Signs count from 2006. New days are uploaded from your PC, so they can arrive some hours after the US close.' : 'Prices are Binance ' + C + 'USDT' + (C === 'BTC' ? ', with Coinbase before August 2017.' : '. Signs count from the first day with a full 200-day SMA history: ' + { SOL: '28 March 2021', ETH: '3 April 2018', BNB: '23 June 2018' }[C] + '.'),
-        'This is a record of past prices, before fees. ' + (D.index ? 'The regime and sign are BTC\'s. The buy levels and target are BTC\'s cut to about a third, because the S&amp;P 500 moves about a third as much a day' : C === 'BTC' ? 'The rules were chosen after looking at much of the same data' : C === 'SOL' ? 'The sign and levels are BTC\'s, which did better on SOL than its own best settings' : 'The buy levels and target were chosen on prices up to 2023, but the switch to BTC\'s sign was made after seeing 2024 to 2026') + ', so expect worse in future. It is not financial advice.',
+        'Regime, sign and results use closed daily candles only' + (D.metal ? ', which close at 17:00 New York. There is no live price here.' : (D.index ? '' : ' (00:00 UTC)') + '. "' + called(C) + ' now" is the last closed hour and changes none of them.'),
+        D.index || D.metal ? 'Averages, RSI and the 7-day low count trading days. The ' + R.max_days + '-day limit counts calendar days, and sells at the first close on or after it.' : '',
+        D.metal ? 'Prices are TradingView ' + D.source + ', in US dollars an ounce. Signs count from 2009. New days are uploaded to GitHub from your PC once a day, and the page rebuilds from there.' : D.index ? 'Prices are TradingView SP:SPX, in index points and without dividends. Signs count from 2006. New days are uploaded from your PC, so they can arrive some hours after the US close.' : 'Prices are Binance ' + C + 'USDT' + (C === 'BTC' ? ', with Coinbase before August 2017.' : '. Signs count from the first day with a full 200-day SMA history: ' + { SOL: '28 March 2021', ETH: '3 April 2018', BNB: '23 June 2018' }[C] + '.'),
+        'This is a record of past prices, before fees. ' + (D.metal ? 'The regime and sign are BTC\'s. The levels and target are BTC\'s cut to ' + called(C).toLowerCase() + '\'s smaller daily moves, and were not tuned. The page was added after seeing these results' : D.index ? 'The regime and sign are BTC\'s. The buy levels and target are BTC\'s cut to about a third, because the S&amp;P 500 moves about a third as much a day' : C === 'BTC' ? 'The rules were chosen after looking at much of the same data' : C === 'SOL' ? 'The sign and levels are BTC\'s, which did better on SOL than its own best settings' : 'The buy levels and target were chosen on prices up to 2023, but the switch to BTC\'s sign was made after seeing 2024 to 2026') + ', so expect worse in future. It is not financial advice.',
         S ? 'Spikes use ' + called(C) + '\'s own closes and were not tuned. A new spike counts as separate once a day has closed ' + S.rules.rearm_pct + '% below the highest close since the last sign. A dip and a spike can overlap.' : '',
         S ? 'You get an email at the first sign of each new dip and each new spike.' : ''
       ].filter(Boolean).map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul></details>';
@@ -306,7 +309,7 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
   function start(box, H, label) { var W = box.clientWidth || 600; box.innerHTML = ''; var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, height: H, role: 'img', 'aria-label': label }); box.appendChild(svg); var tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; box.appendChild(tip);
     return { W: W, svg: svg, at: function (e) { var b = svg.getBoundingClientRect(); return (e.clientX - b.left) * W / b.width; }, tip: function (lines, x, y) { tip.hidden = !lines; if (!lines) return; tip.innerHTML = lines.join('<br>'); tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, x + 12)) + 'px'; tip.style.top = Math.max(0, y) + 'px'; } }; }
   function price() {
-    var d = D.chart, L = D.levels, show = G ? function (v) { return val(D, v); } : cash, tick = function (v) { return D.index ? v.toLocaleString('en-US') : !G ? (hi > 10000 ? '$' + Math.round(v / 1000) + 'k' : '$' + v.toLocaleString('en-US')) : D.up ? +v.toFixed(1) + '%' : hi > 2e12 ? '$' + +(v / 1e12).toFixed(1) + 'T' : '$' + Math.round(v / 1e9) + 'B'; }, box = document.getElementById('price'), H = box.clientWidth < 560 ? 320 : 400, R = 58, B = 24, T = 12;
+    var d = D.chart, L = D.levels, show = G ? function (v) { return val(D, v); } : cash, tick = function (v) { return D.metal ? '$' + v.toLocaleString('en-US') : D.index ? v.toLocaleString('en-US') : !G ? (hi > 10000 ? '$' + Math.round(v / 1000) + 'k' : '$' + v.toLocaleString('en-US')) : D.up ? +v.toFixed(1) + '%' : hi > 2e12 ? '$' + +(v / 1e12).toFixed(1) + 'T' : '$' + Math.round(v / 1e9) + 'B'; }, box = document.getElementById('price'), H = box.clientWidth < 560 ? 320 : 400, R = 58, B = 24, T = 12;
     var c = start(box, H, (G ? D.name : called(C)) + ' daily close over the last 12 months, coloured by regime, with every sign' + (L.length ? ' and the 3 levels of the latest ' + (G ? word(D) : 'dip') + ' sign' + (G && D.dip ? ' and of its own latest dip sign' : !G && D.spike ? ' and of the latest spike sign' : '') : '')), W = c.W, svg = c.svg;
     var O = G ? own(D) : coinSpike(), marks = O ? O.levels : [];
     var vals = d.reduce(function (a, p) { return a.concat(p.close, p.sma200); }, L.concat(marks).map(function (l) { return l.latest; })), lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * .05; lo -= pad; hi += pad;
@@ -345,19 +348,19 @@ details.card li{margin:6px 0;color:var(--mute);max-width:78ch}
     G = GAUGES[id] ? id : null; if (!G) C = ALL[id] ? id : 'BTC'; D = G ? GAUGES[G] : ALL[C]; all = false;
     var buttons = function (list) { return Object.keys(list).map(function (k) { var c = list[k], n = c.now, act = !c.watch && n.sign && n.size, s = coinSigns(c);
       return button(k, !G && k === C, called(k), act ? 'up' : c.watch && (s.dip || s.spike) ? 'mx' : '', act ? 'Buy sign' : c.watch ? (s.dip && s.spike ? 'Dip ' + short(s.dip.day) + ', spike ' + short(s.spike.day) : s.dip ? 'Dip of ' + short(s.dip.day) : s.spike ? 'Spike of ' + short(s.spike.day) : 'No dip or spike') : !n.size ? (n.sign ? 'Bear, watch sign' : s.spike ? 'Bear, spike ' + short(s.spike.day) : 'Bear, wait') : NAME[n.regime] + (s.spike ? ', spike ' + short(s.spike.day) : ', no sign')); }).join(''); };
-    pick.innerHTML = buttons(COINS); pickS.innerHTML = buttons(STOCKS);
-    document.getElementById('cut').hidden = !!D.index; // it is about crypto
+    pick.innerHTML = buttons(COINS); pickS.innerHTML = buttons(STOCKS); pickM.innerHTML = buttons(METALS);
+    document.getElementById('cut').hidden = !!(D.index || D.metal); // it is about crypto
     pickG.innerHTML = Object.keys(GAUGES).map(function (k) { var n = GAUGES[k].now; return button(k, k === G, GAUGES[k].name, n.sign || n.in_dip || (GAUGES[k].dip && GAUGES[k].dip.now.in_dip) ? 'mx' : '', line(GAUGES[k])); }).join('');
     if (G) renderGauge(); else render();
     wide = app.clientWidth;
   }
-  [pick, pickS, pickG].forEach(function (group) { group.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.id.toLowerCase()); choose(b.dataset.id); group.querySelector('[aria-pressed=true]').focus(); }); });
+  [pick, pickS, pickM, pickG].forEach(function (group) { group.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.id.toLowerCase()); choose(b.dataset.id); group.querySelector('[aria-pressed=true]').focus(); }); });
   window.addEventListener('hashchange', function () { var k = location.hash.slice(1).toUpperCase(); if (ALL && (ALL[k] || GAUGES[k])) choose(k); });
 
   var wide = 0;
   window.addEventListener('resize', function () { if (D && app.clientWidth !== wide) { wide = app.clientWidth; draw(); } });
   fetch('data.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function (j) { COINS = j.coins; STOCKS = j.stocks || {}; ALL = Object.assign({}, COINS, STOCKS); GAUGES = j.gauges; CUT = j.cut; if (CUT) document.getElementById('cut').innerHTML = cutSignal(CUT); choose(location.hash.slice(1).toUpperCase()); if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView(); } })
+    .then(function (j) { COINS = j.coins; STOCKS = j.stocks || {}; METALS = j.metals || {}; ALL = Object.assign({}, COINS, STOCKS, METALS); GAUGES = j.gauges; CUT = j.cut; if (CUT) document.getElementById('cut').innerHTML = cutSignal(CUT); choose(location.hash.slice(1).toUpperCase()); if (location.hash) { var h = document.getElementById(location.hash.slice(1)); if (h) h.scrollIntoView(); } })
     .catch(function (e) { app.textContent = 'The data could not be loaded (' + e.message + '). Reload the page, or press Refresh.'; });
 })();
 </script>

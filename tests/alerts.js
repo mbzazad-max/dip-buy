@@ -68,7 +68,7 @@ assert.deepStrictEqual(alerts(two, null, {}, S).list, [], 'the first run sends n
 assert(alerts(two, { day: '2030-01-29' }, {}, S).list[0].body.includes('moved -20% in between') && !/buy sign/i.test(alerts(two, { day: '2030-01-29' }, {}, S).list[0].body), 'the off email says what BTC did, and is not a buy sign');
 
 // real data, one day at a time and with days missed: each dip exactly once, a buy only with a plan and outside bear
-const { coins, stocks, gauges } = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/data.json'), 'utf8'));
+const { coins, stocks, metals, gauges } = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/data.json'), 'utf8'));
 const days = coins.BTC.chart.map((p) => p.day), sent = [], spikes = [];
 const upTo = (day) => Object.fromEntries(Object.entries(coins).map(([k, D]) => [k, { ...D, now: { day }, chart: D.chart.filter((p) => p.day <= day), dips: D.dips.filter((x) => x.day <= day), spike: D.spike && { ...D.spike, dips: D.spike.dips.filter((x) => x.day <= day) } }]));
 for (const step of [1, 5]) {
@@ -89,12 +89,13 @@ const before = { day: '2030-01-31', gauges: {}, stocks: { SPX: '2030-01-17' } },
 assert(came.list.length === 1 && came.list[0].title === 'BUY SIGN: S&P 500, 18 Jan 2030' && /closed at \*\*100\.00\*\*/.test(came.list[0].body) && !/\$|Sydney/.test(came.list[0].body) && came.list[0].body.endsWith('#spx'), 'a late stock close is sent, in points');
 assert.deepStrictEqual([came.state.stocks, alerts(two, came.state, {}, null, { SPX: spx }).list], [{ SPX: '2030-01-18' }, []], 'and only once');
 assert.deepStrictEqual(alerts(two, { day: '2030-01-31', gauges: {} }, {}, null, { SPX: spx }), { list: [], state: { day: '2030-01-31', gauges: {}, stocks: { SPX: '2030-01-18' } } }, 'the first run only records its day');
-{
-  const S = stocks.SPX, open = S.chart.map((p) => p.day), got = [], up = []; let st = { day: '9999', gauges: {}, stocks: { SPX: open[0] } };
-  for (const d of open.slice(1)) { const cutTo = { ...S, now: { day: d }, chart: S.chart.filter((p) => p.day <= d), dips: S.dips.filter((x) => x.day <= d), spike: { ...S.spike, dips: S.spike.dips.filter((x) => x.day <= d) } }; up.push(...findSpikes({ SPX: cutTo }, st.stocks.SPX)); got.push(...find({ SPX: cutTo }, st.stocks.SPX)); st = alerts(coins, st, {}, null, { SPX: cutTo }).state; }
-  assert.deepStrictEqual(got.filter((s) => !s.again).map((s) => s.day), S.dips.map((x) => x.day).filter((d) => d > open[0]), 'S&P 500: every dip once');
-  assert.deepStrictEqual(up.map((s) => s.day), S.spike.dips.map((x) => x.day).filter((d) => d > open[0]), 'S&P 500: every spike once');
-  console.log(`S&P 500: ${got.length} signs with an email in the last year, ${got.filter((s) => s.buy).length} of them a buy sign, and ${up.length} spikes.`);
+for (const [id, S] of Object.entries({ ...stocks, ...metals })) {
+  const open = S.chart.map((p) => p.day), got = [], up = []; let st = { day: '9999', gauges: {}, stocks: { [id]: open[0] } };
+  for (const d of open.slice(1)) { const cutTo = { ...S, now: { day: d }, chart: S.chart.filter((p) => p.day <= d), dips: S.dips.filter((x) => x.day <= d), spike: { ...S.spike, dips: S.spike.dips.filter((x) => x.day <= d) } }; up.push(...findSpikes({ [id]: cutTo }, st.stocks[id])); got.push(...find({ [id]: cutTo }, st.stocks[id])); st = alerts(coins, st, {}, null, { [id]: cutTo }).state; }
+  assert.deepStrictEqual(got.filter((s) => !s.again).map((s) => s.day), S.dips.map((x) => x.day).filter((d) => d > open[0]), S.name + ': every dip once');
+  assert.deepStrictEqual(up.map((s) => s.day), S.spike.dips.map((x) => x.day).filter((d) => d > open[0]), S.name + ': every spike once');
+  console.log(`${S.name}: ${got.length} signs with an email in the last year, ${got.filter((s) => s.buy).length} of them a buy sign, and ${up.length} spikes.`);
+  if (S.metal) { assert(!got.some((s) => s.buy), S.name + ': never a buy'); const m = alerts(two, { day: '2030-01-31', gauges: {}, stocks: { [id]: new Date(Date.parse(S.dips[S.dips.length - 1].day) - 864e5).toISOString().slice(0, 10) } }, {}, null, { [id]: S }).list[0]; assert(/^Watch only, not a buy/.test(m.title) && m.title.includes(S.name) && /New York close/.test(m.body) && !/Sydney|gave the dip sign|undefined|NaN/.test(m.body) && m.body.includes(S.watch), S.name + ': a watch-only email'); }
 }
 // real gauges, day by day over the last year: every dip once
 let gs = { day: '9999', gauges: Object.fromEntries(Object.keys(gauges).map((id) => [id, days[0]])) }; const got = [];
