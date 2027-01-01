@@ -10,6 +10,8 @@ const { coins, stocks, gauges, cut } = JSON.parse(file('data.json'));
 // Market-Data's Check dashboards looks up every series, so only its own names may be listed there
 assert.deepStrictEqual(JSON.parse(file('freshness.json')).series.filter((s) => !/^(binance|tv)\//.test(s.series)), [], 'a file from another repo goes under other_sources');
 
+const notes = (...lists) => lists.flat().reduce((n, l) => n + !!l.touched + !!l.next_touched, 0);
+
 (async () => {
   const errors = [], vc = new VirtualConsole();
   vc.on('jsdomError', (e) => errors.push(e.message));
@@ -56,6 +58,7 @@ assert.deepStrictEqual(JSON.parse(file('freshness.json')).series.filter((s) => !
       assert.strictEqual(doc.querySelectorAll('#spikerows tr').length, S.dips.length, coin + ': every spike');
       assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, coin + ': the two lists are separate');
     }
+    assert.strictEqual(doc.querySelectorAll('#app .passed').length, notes(D.levels, D.spike.levels), coin + ': one note per touched level');
     assert.deepStrictEqual(errors, []);
     console.log(coin + ' renders: ' + D.dips.length + ' dips, ' + D.years.length + ' yearly lines.');
   }
@@ -87,6 +90,7 @@ assert.deepStrictEqual(JSON.parse(file('freshness.json')).series.filter((s) => !
       assert.strictEqual(doc.querySelectorAll('#ownrows tr').length, O.dips.length, D.name + ': every dip of its own');
       assert.strictEqual(doc.querySelectorAll('#diprows tr').length, D.dips.length, D.name + ': the two lists are separate');
     }
+    assert.strictEqual(doc.querySelectorAll('#app .passed').length, notes(D.levels, D.dip ? D.dip.levels : []), D.name + ': one note per touched level');
     assert.deepStrictEqual(errors, []);
     console.log(D.name + ' renders: ' + D.dips.length + ' dips.');
   }

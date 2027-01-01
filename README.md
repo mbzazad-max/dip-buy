@@ -39,6 +39,9 @@ TOTAL, TOTAL2ES, USDT.D and USDT.D + USDC.D (`#total`, `#total2es`, `#usdtd`, `#
 - A new dip counts as separate once a day has closed 8% back from the furthest close since the last sign. The regime shown is BTC's.
 - The record shows a 10% bounce within 90 days, the furthest close before it, and BTC 30 days later, next to the same numbers from any day. The bounce rates are about equal, so a sign marks a dip and does not predict its end.
 
+### Touched note (`build/touched.js`)
+A level or next-sign line that price passed during a day, without the close that counts, gets a line above its table, such as "The next sign's line ($50,000) was touched: price went up to $51,692 on 31 Dec. A sign needs the daily close there." It uses closed 1H candles (hourly closes for USDT.D + USDC.D). It is only a note: levels, signs, records and emails do not change. `node tests/touched.js` checks it.
+
 ## Data
 Market-Data `binance/BTCUSDT/1D`, with `tv/COINBASE_BTCUSD/1D` before 17 Aug 2017, and `binance/BTCUSDT/1H` for "BTC now" only. SOL, ETH and BNB use their own `binance/<coin>USDT` 1D and 1H.
 
