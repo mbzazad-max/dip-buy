@@ -17,6 +17,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { gauge } = require('../reference/gauges');
 const { cut } = require('../reference/regime');
+const { touched } = require('./touched');
 
 const ROOT = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
@@ -90,6 +91,9 @@ function engine() {
   return window.DIP;
 }
 
+// a gauge or spike reading, with the levels it passed only during a day (build/touched.js)
+const passed = (g, hourly) => ({ ...g, levels: touched(g.levels, hourly, { up: g.up, signDay: g.now.dip_day, lastDay: g.now.day, open: g.dips[g.dips.length - 1].open }) });
+
 // the market gauges, read against BTC's regime and closes
 function readGauges(DIP, btc, rowsOf) {
   const gauges = {};
@@ -100,29 +104,33 @@ function readGauges(DIP, btc, rowsOf) {
   };
   // parts are added on the days (or hours) that all of them have
   const add = (lists) => { const [first, ...rest] = lists.map((l) => new Map(l.map((r) => [r.t, r.close]))); return [...first].filter(([t]) => rest.every((m) => m.has(t))).map(([t, x]) => ({ t, close: rest.reduce((a, m) => a + m.get(t), x) })); };
+  // two parts can peak at different minutes, so their sum is read at hourly closes only
+  const hours = (parts) => (parts.length === 1 ? rowsOf(`tv/CRYPTOCAP_${parts[0]}/1H`) : add(parts.map((sym) => rowsOf(`tv/CRYPTOCAP_${sym}/1H`))).map((r) => ({ ...r, high: r.close, low: r.close })));
   for (const { id, name, what, up, parts, from, dip_study } of GAUGES) {
     // a day BTC has not closed yet cannot be read for its regime
     const rows = add(parts.map(days)).filter((r) => regimes.has(r.t) || r.t < btc[btc.length - 1].t), opts = { from, btc: btcClose, regimes, tools: DIP };
-    const g = gauge(rows, { ...opts, up });
+    const hourly = hours(parts), last = hourly[hourly.length - 1];
+    const g = passed(gauge(rows, { ...opts, up }), hourly);
     // a stablecoin gauge has two readings: its spike (above) and its own dip, by the same rules the normal way up
-    if (up) { const { chart, ...own } = gauge(rows, opts); g.dip = { ...own, study: dip_study, signs: chart.filter((p) => p.sign).map((p) => p.day) }; }
-    const hourly = add(parts.map((sym) => rowsOf(`tv/CRYPTOCAP_${sym}/1H`))), last = hourly[hourly.length - 1];
+    if (up) { const { chart, ...own } = passed(gauge(rows, opts), hourly); g.dip = { ...own, study: dip_study, signs: chart.filter((p) => p.sign).map((p) => p.day) }; }
     gauges[id] = { name, what, ...g, now: { ...g.now, value_now: last.close, value_t: last.t + H } };
   }
   return gauges;
 }
 
 // one coin or index run through the rules: what its page shows. price: { price_now, price_t }
-function reading(E, h, typical, price) {
+function reading(E, h, typical, price, hourly) {
   const years = E.years(h, []), quiet = years.filter((y) => typical.includes(+y.year));
+  const now = E.now(h, [])[0], dips = E.dips(h, []);
   return { rules: { rsi_max: E.RSI_MAX, target_pct: Math.round(E.TARGET * 100), max_days: E.MAX_DAYS, rearm_pct: Math.round(E.REARM * 100), steps_pct: E.STEPS.map((x) => Math.round(x * 100)), from: E.FROM },
-    now: { ...E.now(h, [])[0], ...price }, levels: E.levels(h, []), dips: E.dips(h, []), years, chart: E.chart(h, []),
+    now: { ...now, ...price }, dips,
+    levels: touched(E.levels(h, []), hourly, { signDay: now.dip_day, lastDay: now.day, open: dips[dips.length - 1].result === 'open' }), years, chart: E.chart(h, []),
     buy_average: quiet.reduce((a, y) => a + y.buys, 0) / quiet.length };
 }
 
 // the opposite of a dip on the same closes. Its "btc" column is the coin or index itself, 30 days later
-function spikes(h, opts) {
-  const { chart, ...s } = gauge(h, { up: true, btc: new Map(h.map((r) => [r.t, r.close])), ...opts });
+function spikes(h, hourly, opts) {
+  const { chart, ...s } = passed(gauge(h, { up: true, btc: new Map(h.map((r) => [r.t, r.close])), ...opts }), hourly);
   return { ...s, signs: chart.filter((p) => p.sign).map((p) => p.day) };
 }
 
@@ -133,8 +141,8 @@ function readStocks(DIP, rowsOf) {
     // the last candle of a session is half an hour long: the one that starts 15:30 in New York, or on a short day the one that ends at the day's close
     const half = new Date(last.t * 1000).toLocaleTimeString('en-GB', { timeZone: 'America/New_York' }).startsWith('15:30') || (last.t - last.t % DAY === end.t && last.close === end.close);
     const E = DIP.make(rules);
-    stocks[id] = { name, index: true, market: id, watch: null, sign_from: id, since: null, study, ...reading(E, h, typical, { price_now: last.close, price_t: last.t + (half ? H / 2 : H) }),
-      spike: spikes(h, { from: rules.FROM, regimes: E.regimes(h), tools: DIP, sessions: true, ...spike }) };
+    stocks[id] = { name, index: true, market: id, watch: null, sign_from: id, since: null, study, ...reading(E, h, typical, { price_now: last.close, price_t: last.t + (half ? H / 2 : H) }, hourly),
+      spike: spikes(h, hourly, { from: rules.FROM, regimes: E.regimes(h), tools: DIP, sessions: true, ...spike }) };
   }
   return stocks;
 }
@@ -153,8 +161,8 @@ function main() {
   for (const { coin, market, rules, typical, watch, since } of COINS) {
     const h = history(coin), hourly = rowsOf(`binance/${coin}USDT/1H`), last = hourly[hourly.length - 1];
     coins[coin] = { market, watch: watch || null, sign_from: rules.marketSign ? market : coin, since: since || null,
-      ...reading(DIP.make({ ...rules, market: market === coin ? null : btc }), h, typical, { price_now: last.close, price_t: last.t + H }) };
-    coins[coin].spike = spikes(h, { from: coins[coin].rules.from, regimes, tools: DIP });
+      ...reading(DIP.make({ ...rules, market: market === coin ? null : btc }), h, typical, { price_now: last.close, price_t: last.t + H }, hourly) };
+    coins[coin].spike = spikes(h, hourly, { from: coins[coin].rules.from, regimes, tools: DIP });
   }
   const signal = cut(btc, regimes, 2018);
   if (new Set(Object.values(coins).map((c) => c.now.day)).size > 1) throw new Error('The coins do not end on the same day');
@@ -174,7 +182,7 @@ function main() {
     kept.push(...STOCKS.map(({ id, name }) => ({ id, why: `${name}: ${e.message}` })));
   }
 
-  const rules = fs.readFileSync(path.join(ROOT, 'reference/engine.js')) + fs.readFileSync(path.join(ROOT, 'reference/gauges.js')) + fs.readFileSync(path.join(ROOT, 'reference/regime.js')) + fs.readFileSync(__filename);
+  const rules = fs.readFileSync(path.join(ROOT, 'reference/engine.js')) + fs.readFileSync(path.join(ROOT, 'reference/gauges.js')) + fs.readFileSync(path.join(ROOT, 'reference/regime.js')) + fs.readFileSync(path.join(__dirname, 'touched.js')) + fs.readFileSync(__filename);
   const sig = crypto.createHash('sha1').update(rules + JSON.stringify({ coins, stocks, cut: signal, gauges })).digest('hex');
   if (!args.includes('--force') && old && old.sig === sig) { console.log('No input changed. Nothing to do.'); return; }
 

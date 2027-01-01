@@ -80,6 +80,8 @@ jobs:
         run: node tests/regime.js
       - name: The gauge dip signs must follow their rules
         run: node tests/gauges.js md
+      - name: The touched note must follow its rules
+        run: node tests/touched.js
       - name: The alerts must follow their rules
         run: node tests/alerts.js
       - name: Write the alerts for new signs
