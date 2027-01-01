@@ -6,7 +6,7 @@ const assert = require('assert');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const PUB = path.join(__dirname, '../public');
 const file = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
-const { coins, stocks, gauges, cut } = JSON.parse(file('data.json'));
+const { coins, stocks, metals, gauges, cut } = JSON.parse(file('data.json'));
 // Market-Data's Check dashboards looks up every series, so only its own names may be listed there
 assert.deepStrictEqual(JSON.parse(file('freshness.json')).series.filter((s) => !/^(binance|tv)\//.test(s.series)), [], 'a file from another repo goes under other_sources');
 
@@ -24,13 +24,14 @@ const notes = (...lists) => lists.flat().reduce((n, l) => n + !!l.touched + !!l.
   assert.deepStrictEqual(errors, []);
   assert.deepStrictEqual([...doc.querySelectorAll('#coins button')].map((b) => b.dataset.id), ['BTC', 'SOL', 'ETH', 'BNB']);
   assert.deepStrictEqual([...doc.querySelectorAll('#stocks button')].map((b) => b.dataset.id), ['SPX']);
+  assert.deepStrictEqual([...doc.querySelectorAll('#metals button')].map((b) => b.dataset.id), ['GOLD', 'SILVER']);
   assert(!$('#cfresh').hidden, 'freshness strip');
   const sig = $('#cut').textContent;
   assert(sig.startsWith('Cut signal: ' + (coins.BTC.now.regime === 'bear' ? 'on' : 'off')) && !/NaN|undefined|null|Infinity|Invalid Date/.test(sig), 'the cut signal follows the BTC regime');
   assert.strictEqual(doc.querySelectorAll('#cuts tbody tr').length, cut.outs.length, 'every cut is listed');
-  for (const [coin, D] of Object.entries({ ...coins, ...stocks })) {
+  for (const [coin, D] of Object.entries({ ...coins, ...stocks, ...metals })) {
     $(`.coins [data-id=${coin}]`).click();
-    assert.strictEqual($('#cut').hidden, !!D.index, coin + ': the crypto cut signal is not shown on a stock index');
+    assert.strictEqual($('#cut').hidden, !!(D.index || D.metal), coin + ': the crypto cut signal is not shown on a stock index or metal');
     const text = doc.querySelector('.wrap').textContent;
     for (const id of ['now', 'regime', 'sign', 'chart', 'dips', 'years', 'rules']) assert($('#' + id), coin + ': missing section ' + id);
     assert(!/NaN|undefined|null|Infinity|Invalid Date/.test(text), coin + ': a value did not work out');
@@ -39,6 +40,7 @@ const notes = (...lists) => lists.flat().reduce((n, l) => n + !!l.touched + !!l.
     if (D.watch || D.now.regime === 'bear') assert(/watch only/i.test($('#now').textContent), coin + ': must say watch only');
     assert($('#sign h2').textContent.includes(D.sign_from === coin ? 'one daily close' : 'one ' + D.sign_from + ' daily close'), coin + ': whose sign it is');
     if (D.index) assert(!/\$|BTC(?!'s)|UTC|SPX(?<!SP:SPX)/.test($('#app').textContent), coin + ': points, not dollars, and no crypto wording');
+    if (D.metal) assert(D.watch && !/UTC|crypto|GOLD(?<!TVC:GOLD)|SILVER(?<!TVC:SILVER)| now"/.test($('#app').textContent), coin + ': no crypto wording and no live price');
     assert.strictEqual(doc.querySelectorAll('#levels tbody tr').length, 3, coin + ': 3 levels');
     assert.strictEqual(/buy/i.test($('#levels h2').textContent), !D.watch, coin + ': buy levels only with a buy plan');
     if (D.watch) assert(!/buy sign/i.test($('#app').textContent), coin + ': a watch-only coin must not show a buy sign');

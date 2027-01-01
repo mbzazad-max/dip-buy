@@ -3,6 +3,7 @@
    Usage: node build/alerts.js <out.json> [--test]   Reads public/data.json, so an email always matches the page.
    - BTC, SOL or the S&P 500 outside a bear market: a buy sign, with the three buy prices. Everything else is marked watch only, not a buy.
    - Later signs in the same dip send nothing, except the first that counts as a buy after the market leaves bear.
+   - Gold and silver (owner, 1 Jan 2027): dips and spikes, always watch only. Each has its own last day, saved with the stock indexes.
    - Market gauges (owner, 24 Dec 2026): the first sign of each new dip, never a buy. The stablecoin gauges send two kinds:
      a spike (crypto is in a dip) and a dip of their own (g.dip, the gauge itself is falling).
    - Spikes of every coin and the S&P 500 (owner, 28 Dec 2026): the first sign of each new spike on a coin's own closes, never a sell signal.
@@ -22,7 +23,7 @@ const sydney = (t) => new Date(t).toLocaleString('en-AU', { timeZone: 'Australia
 const usd = (v) => { const d = v < 1000 ? 2 : 0; return '$' + v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); };
 const cash = (D, v) => (D.index ? usd(v).slice(1) : usd(v)); // the S&P 500 is in points
 const called = (D, id) => D.name || id;
-const closed = (s, D) => `${called(D, s.coin)} closed at **${cash(D, s.close)}** on ${date(ms(s.day))} (${D.index ? 'US market close' : sydney(ms(s.day) + DAY) + ' Sydney'})`;
+const closed = (s, D) => `${called(D, s.coin)} closed at **${cash(D, s.close)}** on ${date(ms(s.day))} (${D.index ? 'US market close' : D.metal ? 'New York close' : sydney(ms(s.day) + DAY) + ' Sydney'})`;
 const pc = (v) => String(+v.toFixed(1)) + '%';
 
 /* New signs after `since` (a day), oldest first: [{ coin, day, close, regime, buy, again }] */
@@ -84,7 +85,7 @@ function watchSection(s, D) {
 }
 function spikeSection(s, D) {
   const S = D.spike, t = S.years[S.years.length - 1], share = (y) => pc(Math.round(100 * y.bounced / y.counted));
-  return `### ${called(D, s.coin)}: spike sign, not a sell signal\n\n${closed(s, D)}, its highest close in at least 7 ${D.index ? 'trading ' : ''}days. The market regime is ${s.regime}. ` +
+  return `### ${called(D, s.coin)}: spike sign, not a sell signal\n\n${closed(s, D)}, its highest close in at least 7 ${D.index || D.metal ? 'trading ' : ''}days. The market regime is ${s.regime}. ` +
     `The 3 spike levels: ${s.levels.map((v) => cash(D, v)).join(', ')}. Past spikes fell ${S.rules.bounce_pct}% within ${S.rules.window} days ${share(t)} of the time, against ${share(S.any)} from any day, so this does not say the move is over.`;
 }
 const foot = (body, id) => `${body}\n\nThese are rules tested on past prices, not advice. Prices may have moved since the close.\n${SITE}#${id.toLowerCase()}`;
@@ -144,10 +145,10 @@ module.exports = { alerts, find, findGauges, findSpikes, email, sample };
 
 if (require.main === module) {
   const root = path.resolve(__dirname, '..'), file = path.join(root, 'history/alerts.json');
-  const { coins, stocks, gauges, cut } = JSON.parse(fs.readFileSync(path.join(root, 'public/data.json'), 'utf8'));
+  const { coins, stocks, metals, gauges, cut } = JSON.parse(fs.readFileSync(path.join(root, 'public/data.json'), 'utf8'));
   if (process.argv.includes('--test')) { fs.writeFileSync(process.argv[2], JSON.stringify([sample(coins, gauges, cut)])); return; }
   // a file that does not parse stops here rather than losing the state
-  const { list, state } = alerts(coins, fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null, gauges, cut, stocks);
+  const { list, state } = alerts(coins, fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null, gauges, cut, { ...stocks, ...metals });
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(state) + '\n');
   fs.writeFileSync(process.argv[2], JSON.stringify(list));
